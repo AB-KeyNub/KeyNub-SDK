@@ -54,7 +54,9 @@ dongle is a vendor-defined USB HID device.
 [![vpm](https://img.shields.io/badge/dynamic/regex?url=https%3A%2F%2Fraw.githubusercontent.com%2FAB-KeyNub%2FKeyNub-SDK%2Fmaster%2Fv.mod&search=version%3A%20%27%28%5B0-9.%5D%2B%29%27&replace=v%241&label=vpm)](https://vpm.vlang.io/packages/AB-KeyNub.licdongle)
 [![DOI](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.22860068-blue)](https://doi.org/10.5281/zenodo.22860068)
 [![Chocolatey](https://img.shields.io/chocolatey/v/keynub-licd-tool?label=Chocolatey)](https://community.chocolatey.org/packages/keynub-licd-tool)
+[![winget](https://img.shields.io/winget/v/KeyNub.LicdTool?label=winget)](https://github.com/microsoft/winget-pkgs/tree/master/manifests/k/KeyNub/LicdTool)
 [![Ultralisp](https://img.shields.io/badge/dynamic/regex?url=https%3A%2F%2Fraw.githubusercontent.com%2FAB-KeyNub%2FKeyNub-SDK%2Fmaster%2Fbindings%2Fcommon-lisp%2Fkeynub-licdongle.asd&search=%3Aversion%20%22%28%5B0-9.%5D%2B%29%22&replace=v%241&label=Ultralisp)](https://ultralisp.org/projects/AB-KeyNub/KeyNub-SDK)
+[![Quicklisp](https://img.shields.io/badge/dynamic/regex?url=https%3A%2F%2Fraw.githubusercontent.com%2FAB-KeyNub%2FKeyNub-SDK%2Fmaster%2Fbindings%2Fcommon-lisp%2Fkeynub-licdongle.asd&search=%3Aversion%20%22%28%5B0-9.%5D%2B%29%22&replace=v%241&label=Quicklisp)](https://github.com/quicklisp/quicklisp-projects/tree/master/projects/keynub-licdongle)
 [![CRAN](https://img.shields.io/cran/v/KeyNubLicDongle?label=CRAN)](https://cran.r-project.org/package=KeyNubLicDongle)
 [![r-universe](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fab-keynub.r-universe.dev%2Fapi%2Fpackages%2FKeyNubLicDongle&query=%24.Version&prefix=v&label=r-universe)](https://ab-keynub.r-universe.dev/KeyNubLicDongle)
 
@@ -125,7 +127,7 @@ once.
 | Tcl | [`bindings/tcl`](bindings/tcl) — `keynub_licdongle`, pure Tcl over cffi and the flat API | [`samples/tcl`](samples/tcl) | [![Public Tcl Package Repository](https://img.shields.io/badge/dynamic/regex?url=https%3A%2F%2Ftclrepo.daidze.org%2Fapi%2Fv2%2Fpackages%2Flist_packages&search=repo%2Fkeynub_licdongle%2Ftcl%2F%28%5B0-9.%5D%2B%29%2F&replace=v%241&label=Public%20Tcl%20Package%20Repository)](https://tclrepo.daidze.org/) [![Tcl/Tk Package Registry](https://img.shields.io/badge/dynamic/regex?url=https%3A%2F%2Ftcltk-registry.pages.dev%2Fmetadata%2Fpackages-meta.json&search=%22name%22%3A%22keynub_licdongle%22%5B%5E%5C%5D%5D%2A%3F%22latest_release%22%3A%22v%28%5B0-9.%5D%2B%29%22&replace=v%241&label=Tcl%2FTk%20Package%20Registry)](https://tcltk-pkgs.pages.dev/#/pkg/keynub_licdongle) |
 | Raku | [`bindings/raku`](bindings/raku) — `KeyNub::LicDongle`, NativeCall over the flat API | [`samples/raku`](samples/raku) | [![raku.land](https://img.shields.io/badge/dynamic/regex?url=https%3A%2F%2Fraku.land%2Fzef%3Aab-tools%2FKeyNub%3A%3ALicDongle&search=ver%26lt%3B%28%5B0-9.%5D%2B%29%26gt%3B%3Aauth%26lt%3Bzef%3Aab-tools&replace=v%241&label=raku.land)](https://raku.land/zef:ab-tools/KeyNub::LicDongle) |
 | Racket | [`bindings/racket`](bindings/racket) — `keynub-licdongle`, `ffi/unsafe` over the flat API | [`samples/racket`](samples/racket) | [![Racket packages](https://img.shields.io/badge/dynamic/regex?url=https%3A%2F%2Fpkgs.racket-lang.org%2Fpackage%2Fkeynub-licdongle&search=%23racket-v%28%5B0-9.%5D%2B%29%3C&replace=v%241&label=Racket%20packages)](https://pkgs.racket-lang.org/package/keynub-licdongle) |
-| Common Lisp | [`bindings/common-lisp`](bindings/common-lisp) — ASDF system `keynub-licdongle`, CFFI over the flat API | [`samples/common-lisp`](samples/common-lisp) | [![Ultralisp](https://img.shields.io/badge/dynamic/regex?url=https%3A%2F%2Fraw.githubusercontent.com%2FAB-KeyNub%2FKeyNub-SDK%2Fmaster%2Fbindings%2Fcommon-lisp%2Fkeynub-licdongle.asd&search=%3Aversion%20%22%28%5B0-9.%5D%2B%29%22&replace=v%241&label=Ultralisp)](https://ultralisp.org/projects/AB-KeyNub/KeyNub-SDK) |
+| Common Lisp | [`bindings/common-lisp`](bindings/common-lisp) — ASDF system `keynub-licdongle`, CFFI over the flat API | [`samples/common-lisp`](samples/common-lisp) | [![Ultralisp](https://img.shields.io/badge/dynamic/regex?url=https%3A%2F%2Fraw.githubusercontent.com%2FAB-KeyNub%2FKeyNub-SDK%2Fmaster%2Fbindings%2Fcommon-lisp%2Fkeynub-licdongle.asd&search=%3Aversion%20%22%28%5B0-9.%5D%2B%29%22&replace=v%241&label=Ultralisp)](https://ultralisp.org/projects/AB-KeyNub/KeyNub-SDK) [![Quicklisp](https://img.shields.io/badge/dynamic/regex?url=https%3A%2F%2Fraw.githubusercontent.com%2FAB-KeyNub%2FKeyNub-SDK%2Fmaster%2Fbindings%2Fcommon-lisp%2Fkeynub-licdongle.asd&search=%3Aversion%20%22%28%5B0-9.%5D%2B%29%22&replace=v%241&label=Quicklisp)](https://github.com/quicklisp/quicklisp-projects/tree/master/projects/keynub-licdongle) |
 | SWI-Prolog | [`bindings/prolog`](bindings/prolog) — pack `keynub_licdongle`, a foreign module over the flat API | [`samples/prolog`](samples/prolog) | [![SWI-Prolog packs](https://img.shields.io/badge/dynamic/regex?url=https%3A%2F%2Fwww.swi-prolog.org%2Fpack%2Flist%3Fp%3Dkeynub_licdongle%26portray%3Dtrue&search=Latest%20version%3A%3C%2Fth%3E%3Ctd%3E%28%5B0-9.%5D%2B%29&replace=v%241&label=SWI-Prolog%20packs)](https://www.swi-prolog.org/pack/list?p=keynub_licdongle) |
 | V | [`bindings/v`](bindings/v) — module `keynub_licdongle`, over the flat API | [`samples/v`](samples/v) | [![vpm](https://img.shields.io/badge/dynamic/regex?url=https%3A%2F%2Fraw.githubusercontent.com%2FAB-KeyNub%2FKeyNub-SDK%2Fmaster%2Fv.mod&search=version%3A%20%27%28%5B0-9.%5D%2B%29%27&replace=v%241&label=vpm)](https://vpm.vlang.io/packages/AB-KeyNub.licdongle) |
 | Odin | [`bindings/odin`](bindings/odin) — package `keynub_licdongle`, over the flat API through `core:dynlib` | [`samples/odin`](samples/odin) | — |
@@ -155,12 +157,13 @@ handle that closes itself and failures that raise with a real `Err.Description`.
 [`tools/licd-tool`](tools/licd-tool) is one executable with the core built in: list and inspect
 dongles, verify them, read and write records, read and increment counters, and encrypt data
 that only a dongle can decrypt, from a script or a terminal. On Windows,
-`choco install keynub-licd-tool` installs the signed build for the machine's architecture;
+`winget install KeyNub.LicdTool` or `choco install keynub-licd-tool` installs the signed
+build for the machine's architecture;
 the same builds are in [`natives/`](natives/) (`win-x64/licd-tool.exe`,
 `win-x86/licd-tool.exe`). Elsewhere it builds with CMake against the static library in
 `natives/`.
 
-[![Chocolatey](https://img.shields.io/chocolatey/v/keynub-licd-tool?label=Chocolatey)](https://community.chocolatey.org/packages/keynub-licd-tool)
+[![Chocolatey](https://img.shields.io/chocolatey/v/keynub-licd-tool?label=Chocolatey)](https://community.chocolatey.org/packages/keynub-licd-tool) [![winget](https://img.shields.io/winget/v/KeyNub.LicdTool?label=winget)](https://github.com/microsoft/winget-pkgs/tree/master/manifests/k/KeyNub/LicdTool)
 
 ## Where the licence check belongs
 

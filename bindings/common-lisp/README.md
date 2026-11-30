@@ -18,12 +18,19 @@ later, on Windows, Linux and macOS.
 
 ## Setup
 
-The system is in [Ultralisp](https://ultralisp.org/projects/AB-KeyNub/KeyNub-SDK). With Quicklisp loaded,
-add the Ultralisp dist once and load the system, which also fetches `cffi`:
+The system is in [Quicklisp](https://github.com/quicklisp/quicklisp-projects/tree/master/projects/keynub-licdongle). With Quicklisp
+loaded, load it, which also fetches `cffi`:
+
+```lisp
+(ql:quickload "keynub-licdongle")
+```
+
+Quicklisp takes new versions with its dist updates;
+[Ultralisp](https://ultralisp.org/projects/AB-KeyNub/KeyNub-SDK) follows the repository's
+master. To load from Ultralisp, add its dist once before the `quickload`:
 
 ```lisp
 (ql-dist:install-dist "http://dist.ultralisp.org/" :prompt nil)
-(ql:quickload "keynub-licdongle")
 ```
 
 From a clone of the [SDK repository](https://github.com/AB-KeyNub/KeyNub-SDK) instead,
@@ -33,8 +40,8 @@ put `bindings/common-lisp/` where ASDF looks (a link in
 and load it with `ql:quickload`, which also fetches `cffi`, or with
 `asdf:load-system`.
 
-The system does not contain the native library; the Ultralisp release and a
-clone carry the SDK's `natives/` folder beside it. Put the library for your
+The system does not contain the native library; the Quicklisp and Ultralisp
+releases and a clone carry the SDK's `natives/` folder beside it. Put the library for your
 platform from the SDK's
 [natives folder](https://github.com/AB-KeyNub/KeyNub-SDK/blob/master/NATIVES.md)
 next to your program, or name it before the first call:
