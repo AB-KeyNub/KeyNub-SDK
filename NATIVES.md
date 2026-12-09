@@ -121,7 +121,7 @@ conan-center-index layout. From a clone:
 conan remote add keynub <clone>/packaging/conan -t local-recipes-index
 ```
 
-then `keynub_licdongle/1.1.1` in your requirements gives `keynub::licdongle`,
+then `keynub_licdongle/1.2.0` in your requirements gives `keynub::licdongle`,
 `keynub::licdongle_cpp` and `keynub::licdongle_flat` through `CMakeDeps`; the
 recipe packages the prebuilt files for the host's operating system and
 architecture, whatever the compiler and build type.

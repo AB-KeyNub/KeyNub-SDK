@@ -1,4 +1,7 @@
 sources:
+  "1.2.0":
+    url: "https://github.com/AB-KeyNub/KeyNub-SDK/archive/refs/tags/v1.2.0.tar.gz"
+    sha256: "13c81115198b20836619176ec248cdf914afe49d2d8715b875e250bbeaa9593e"
   "1.1.1":
     url: "https://github.com/AB-KeyNub/KeyNub-SDK/archive/refs/tags/v1.1.1.tar.gz"
     sha256: "3a8242fc9a19cd6c04f1abc9e23c17374ba48712089f49c4d9f6e1830321513a"
