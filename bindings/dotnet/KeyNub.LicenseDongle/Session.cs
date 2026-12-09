@@ -317,6 +317,10 @@ namespace KeyNub.LicenseDongle
         /// <summary>Ends the session.</summary>
         public void Dispose() => Close();
 
+        // The dongle ended this session itself (a relay replaced it): mark it closed without
+        // calling licd_session_close, which would end the session that replaced it.
+        internal void MarkEnded() => _closed = true;
+
         // The target of the native progress callback for one transfer. Unallocated when neither
         // progress nor cancellation is active, so the core takes its no-callback fast path.
         private static GCHandle MakeTarget(IProgress<TransferProgress>? progress, CancellationToken ct)

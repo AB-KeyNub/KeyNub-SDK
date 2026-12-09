@@ -2,10 +2,12 @@
 /// type per signature, and the table the loader fills from the library.
 module keynub.licdongle.flat;
 
-/// The C symbol a field of `Api` is resolved from.
+/// The C symbol a field of `Api` is resolved from. An optional one may be
+/// missing from the library; its field is null then.
 struct Symbol
 {
     string name;
+    bool optional;
 }
 
 // Bits in the flags value of licdf_get_info.
@@ -22,6 +24,9 @@ enum int dateSize = 11;
 enum int pathSize = 512;
 enum int errorSize = 256;
 enum int nameSize = 256;
+
+/// The size of the largest relay request or reply (LICDF_RELAY_MAX).
+enum int relayMax = 4416;
 
 extern (C) nothrow @nogc
 {
@@ -52,9 +57,11 @@ extern (C) nothrow @nogc
     alias FnAppDecrypt = int function(int handle, const(ubyte)* packed, int packedLength,
         ubyte* data, int capacity, int* length);
     alias FnStrerror = int function(int status, char* text, int size);
+    alias FnRelayForward = int function(int handle, const(ubyte)* request, int requestLength,
+        ubyte* data, int capacity, int* length);
 }
 
-/// The 28 functions of the flat API, resolved by name from the loaded library.
+/// The functions of the flat API, resolved by name from the loaded library.
 struct Api
 {
     @Symbol("licdf_version") FnVersion version_;
@@ -85,4 +92,5 @@ struct Api
     @Symbol("licdf_app_decrypt") FnAppDecrypt appDecrypt;
     @Symbol("licdf_strerror") FnStrerror strerror;
     @Symbol("licdf_last_error") FnHandleString lastError;
+    @Symbol("licdf_relay_forward", true) FnRelayForward relayForward;
 }

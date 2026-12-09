@@ -192,6 +192,22 @@ licdongle authorize_write $d $REPLACEMENT_KEY
 licdongle write_record $d lic new-key-writes
 check {[licdongle read_record $d lic] eq "new-key-writes"} "write with the new key"
 licdongle session_close $d
+
+# Relay, client side: the stand-in answers with every byte inverted, so this
+# pins what crosses the boundary in both directions.
+set request ""
+set inverted ""
+for {set k 0} {$k < 128} {incr k} {
+    append request [binary format cu $k]
+    append inverted [binary format cu [expr {$k ^ 0xFF}]]
+}
+check {$::keynub::licdongle::RELAY_MAX == 4416} "relay size"
+check {[licdongle relay $d $request] eq $inverted} "relay reply bytes"
+fails INVALID_ARG "relay request not whole reports" { licdongle relay $d [string range $request 0 99] }
+licdongle session_open $d
+licdongle relay $d $request
+fails SESSION_EXPIRED "relay ends the session" { licdongle records $d }
+
 licdongle close $d
 fails INVALID_ARG "serial after close" { licdongle serial $d }
 

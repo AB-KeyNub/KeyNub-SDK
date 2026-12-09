@@ -1,6 +1,6 @@
 {
   "name": "@keynub/node-red-licdongle",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": "Node-RED nodes for the KeyNub USB license dongle: prove it genuine, read and write licence records, counters, and data only a dongle can decrypt",
   "license": "Apache-2.0",
   "author": "KeyNub",
@@ -40,7 +40,7 @@
     "CHANGELOG.md"
   ],
   "dependencies": {
-    "@keynub/licdongle": "^1.1.1"
+    "@keynub/licdongle": "^1.2.0"
   },
   "devDependencies": {
     "node-red": "^4.1.0",

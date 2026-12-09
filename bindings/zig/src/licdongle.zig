@@ -184,6 +184,37 @@ fn progressTrampoline(done: u32, total: u32, user: ?*anyopaque) callconv(.c) c_i
     return if (progress.callback(progress.context, done, total)) 1 else 0;
 }
 
+/// The largest relay request or reply, in bytes.
+pub const RELAY_MAX: usize = c.LICD_RELAY_MAX;
+
+/// The server side of a relay carries each request through this (see
+/// `Context.openRelayed`). `exchange` delivers `request` to your application on
+/// the customer's machine, writes the reply into `reply` (RELAY_MAX bytes) and
+/// returns its length. Returning `error.Timeout` fails the call with
+/// `Error.Timeout`, any other error with `Error.Io`. It must outlive the dongle.
+pub const RelayExchange = struct {
+    context: ?*anyopaque = null,
+    exchange: *const fn (context: ?*anyopaque, request: []const u8, reply: []u8) anyerror!usize,
+};
+
+fn relayTrampoline(
+    request: [*c]const u8,
+    request_len: usize,
+    response: [*c]u8,
+    response_cap: usize,
+    response_len: [*c]usize,
+    user: ?*anyopaque,
+) callconv(.c) c_int {
+    const relay: *const RelayExchange = @ptrCast(@alignCast(user.?));
+    const req: []const u8 = if (request_len == 0) &.{} else request[0..request_len];
+    const n = relay.exchange(relay.context, req, response[0..response_cap]) catch |err| {
+        return if (err == error.Timeout) c.LICD_E_TIMEOUT else c.LICD_E_IO;
+    };
+    if (n > response_cap) return c.LICD_E_IO;
+    response_len.* = n;
+    return c.LICD_OK;
+}
+
 // ============================================================================
 // Context
 // ============================================================================
@@ -266,6 +297,18 @@ pub const Context = struct {
         return Dongle{ .ptr = dev orelse return Error.Internal, .ctx = self };
     }
 
+    /// The server side of a relay: opens a dongle attached to another machine.
+    /// Every message to it goes through `exchange`, which carries it to your
+    /// application on the customer's machine (where `Dongle.relay` hands it to the
+    /// dongle) and returns the reply. Use the result like a local dongle:
+    /// `verifyGenuine`, `openSession`, `authorizeWrite`, `writeRecord`. Check the
+    /// serial `verifyGenuine` reports against your own records before you write.
+    pub fn openRelayed(self: *Context, exchange: *const RelayExchange) Error!Dongle {
+        var dev: ?*c.licd_device = null;
+        try self.check(c.licd_open_relayed(self.ptr, relayTrampoline, @constCast(@ptrCast(exchange)), &dev));
+        return Dongle{ .ptr = dev orelse return Error.Internal, .ctx = self };
+    }
+
     /// Adopts a device opened through the C ABI directly, so this wrapper can be
     /// introduced into existing code a call at a time — and so a test harness can
     /// wrap a simulated device.
@@ -342,6 +385,17 @@ pub const Dongle = struct {
     pub fn openSession(self: *Dongle) Error!Session {
         try self.ctx.check(c.licd_session_open(try self.device()));
         return Session{ .dongle = self };
+    }
+
+    /// The client side of a relay: passes one request from your licence server to
+    /// this dongle and returns the dongle's reply, a slice of `reply`. A request
+    /// that is not exactly one complete message is refused with
+    /// `Error.InvalidArgument` before it reaches the dongle. This ends any session
+    /// open on this dongle; open a new one once the server has finished.
+    pub fn relay(self: *Dongle, request: []const u8, reply: *[RELAY_MAX]u8) Error![]u8 {
+        var len: usize = 0;
+        try self.ctx.check(c.licd_relay_forward(try self.device(), request.ptr, request.len, reply, reply.len, &len));
+        return reply[0..len];
     }
 };
 

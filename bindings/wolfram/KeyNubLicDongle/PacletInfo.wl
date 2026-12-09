@@ -9,7 +9,7 @@ PacletObject[
     "SourceControlURL" -> "https://github.com/AB-KeyNub/KeyNub-SDK",
     "License" -> "Apache-2.0",
     "PublisherID" -> "KeyNub",
-    "Version" -> "1.1.1",
+    "Version" -> "1.2.0",
     "WolframVersion" -> "13.1+",
     "PrimaryContext" -> "KeyNub`KeyNubLicDongle`",
     "Extensions" -> {
@@ -42,6 +42,7 @@ PacletObject[
           "KeyNub`KeyNubLicDongle`LicDongleIncrementCounter",
           "KeyNub`KeyNubLicDongle`LicDongleAppEncrypt",
           "KeyNub`KeyNubLicDongle`LicDongleAppDecrypt",
+          "KeyNub`KeyNubLicDongle`LicDongleRelay",
           "KeyNub`KeyNubLicDongle`LicDongleStatusText",
           "KeyNub`KeyNubLicDongle`LicDongleLastErrorDetail"
         }

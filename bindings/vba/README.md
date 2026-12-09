@@ -78,6 +78,13 @@ raising, for use in a gate, and fails closed on every kind of failure.
 | `KeyNubAppEncrypt/Decrypt` | **the one that matters** — see below |
 | `KeyNubAuthorizeWrite h, der` | your licence-issuing workbook; never ship that key |
 
+`KeyNubRelayForward(h, request)` is the client side of a licence server that
+writes to the dongle from elsewhere: pass each request the server sends, as a
+`Byte()`, and send back the `Byte()` it returns (at most `LICDF_RELAY_MAX`, 4416
+bytes). The write-auth key stays on the server. A request that is not one
+complete message raises the invalid-argument error, and the call ends the
+session the handle had open; open a new one afterwards.
+
 Strings are marshalled by VBA as ANSI, which is exactly right for serials and
 record names (both ASCII). Do not use non-ASCII record names from VBA.
 

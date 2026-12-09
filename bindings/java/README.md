@@ -35,6 +35,9 @@ try (LicenseDongleContext ctx = new LicenseDongleContext()) {
   (`NotGenuineException`, `WriteAuthorizationRequiredException`, `RecordNotFoundException`, …).
 - `readRecord` / `writeRecord` accept a `ProgressCallback` returning `true` to continue,
   `false` to cancel (raises `OperationCancelledException`).
+- Writing to a dongle on another machine: `ctx.openRelayed(exchange)` on your licence server
+  returns a `Dongle` whose messages the `RelayExchange` (`request -> reply`) carries to the
+  customer's machine, where `dongle.relay(request)` passes each one to the local dongle.
 
 ## Native library resolution
 

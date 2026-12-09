@@ -234,6 +234,19 @@
     (write-record d "lic" (text-octets "new-key-writes"))
     (check (equalp (read-record d "lic") (text-octets "new-key-writes")) "write with the new key")
     (close-session d)
+
+    ;; Relay, client side: the stand-in answers with every byte inverted, so
+    ;; this pins what crosses the boundary in both directions.
+    (check (= +relay-max+ 4416) "relay size")
+    (let ((request (apply #'octets (loop for k below 128 collect k))))
+      (check (equalp (dongle-relay d request)
+                     (apply #'octets (loop for k below 128 collect (logxor k #xFF))))
+             "relay reply bytes")
+      (fails :invalid-arg "relay request not whole reports" (dongle-relay d (subseq request 0 100)))
+      (open-session d)
+      (dongle-relay d request)
+      (fails :session-expired "relay ends the session" (dongle-records d)))
+
     (close-dongle d)
     (check (not (dongle-open-p d)) "closed")
     (fails :invalid-arg "serial after close" (dongle-serial d)))

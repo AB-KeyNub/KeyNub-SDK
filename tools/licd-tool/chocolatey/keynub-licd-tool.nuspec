@@ -2,7 +2,7 @@
 <package xmlns="http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd">
   <metadata>
     <id>keynub-licd-tool</id>
-    <version>1.1.1</version>
+    <version>1.2.0</version>
     <packageSourceUrl>https://github.com/AB-KeyNub/KeyNub-SDK/tree/master/tools/licd-tool/chocolatey</packageSourceUrl>
     <owners>ab-tools</owners>
     <title>KeyNub licd-tool</title>

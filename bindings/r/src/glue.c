@@ -65,6 +65,9 @@ typedef struct {
     void (*free_buffer)(uint8_t *);
     const char *(*status_text)(int);
     const char *(*error_detail)(licd_ctx *);
+    // Optional: a library older than the relay lacks these two, and still loads.
+    int (*open_relayed)(licd_ctx *, licd_relay_cb, void *, licd_device **);
+    int (*relay_forward)(licd_device *, const uint8_t *, size_t, uint8_t *, size_t, size_t *);
 } api_t;
 
 static api_t api;
@@ -133,6 +136,10 @@ static const char *bind_all(lib_handle h) {
     BIND(free_buffer, "licd_free_buffer");
     BIND(status_text, "licd_strerror");
     BIND(error_detail, "licd_error_detail");
+    any_fn opt = lookup(h, "licd_open_relayed");
+    if (opt) memcpy(&api.open_relayed, &opt, sizeof opt);
+    opt = lookup(h, "licd_relay_forward");
+    if (opt) memcpy(&api.relay_forward, &opt, sizeof opt);
     return NULL;
 }
 
@@ -227,10 +234,17 @@ typedef struct {
     glue_dev *devs; // the dongles open on this context
 } glue_ctx;
 
+// The exchange of a dongle from C_open_relayed: an R function the native handle
+// calls through its user pointer until the handle is closed.
+typedef struct {
+    SEXP fn; // preserved while the handle is open
+} relay_state;
+
 struct glue_dev {
-    licd_device *dev; // NULL once closed
-    glue_ctx *owner;  // NULL once detached from its context
+    licd_device *dev;    // NULL once closed
+    glue_ctx *owner;     // NULL once detached from its context
     glue_dev *next;
+    relay_state *relay;  // set for a relayed dongle
 };
 
 // Closes the device and takes it off its context's list. Idempotent.
@@ -244,6 +258,12 @@ static void detach_dev(glue_dev *d) {
     if (d->dev) {
         api.close(d->dev);
         d->dev = NULL;
+    }
+    if (d->relay) {
+        // Only after the close: the native handle calls the exchange until then.
+        R_ReleaseObject(d->relay->fn);
+        free(d->relay);
+        d->relay = NULL;
     }
 }
 
@@ -398,6 +418,80 @@ SEXP C_dev_is_open(SEXP xp) {
     if (TYPEOF(xp) != EXTPTRSXP) return Rf_ScalarLogical(FALSE);
     glue_dev *d = (glue_dev *)R_ExternalPtrAddr(xp);
     return Rf_ScalarLogical(d != NULL && d->dev != NULL);
+}
+
+// --- relay ----------------------------------------------------------------------
+
+// Calls the R exchange with the request as a raw vector. It returns the reply as
+// a raw vector; NULL or an error reports LICD_E_IO, after the C frames of the
+// call have unwound, never through them.
+static int relay_shim(const uint8_t *request, size_t request_len, uint8_t *response,
+                      size_t response_cap, size_t *response_len, void *user) {
+    relay_state *rs = (relay_state *)user;
+    SEXP req = PROTECT(Rf_allocVector(RAWSXP, (R_xlen_t)request_len));
+    if (request_len) memcpy(RAW(req), request, request_len);
+    SEXP call = PROTECT(Rf_lang2(rs->fn, req));
+    int err = 0;
+    SEXP res = R_tryEvalSilent(call, R_GlobalEnv, &err);
+    int rc = LICD_E_IO;
+    if (!err && TYPEOF(res) == RAWSXP && (size_t)Rf_xlength(res) <= response_cap) {
+        size_t n = (size_t)Rf_xlength(res);
+        if (n) memcpy(response, RAW(res), n);
+        *response_len = n;
+        rc = LICD_OK;
+    } else if (!err && TYPEOF(res) == INTSXP && Rf_length(res) == 1 &&
+               INTEGER(res)[0] == LICD_E_TIMEOUT) {
+        rc = LICD_E_TIMEOUT; // the R side reports a timeout condition this way
+    }
+    UNPROTECT(2);
+    return rc;
+}
+
+SEXP C_has_relay(void) {
+    need_lib();
+    return Rf_ScalarLogical(api.open_relayed != NULL && api.relay_forward != NULL);
+}
+
+SEXP C_open_relayed(SEXP xp, SEXP fn) {
+    glue_ctx *c = get_ctx(xp);
+    if (!Rf_isFunction(fn)) Rf_error("exchange must be a function");
+    if (!api.open_relayed)
+        return fail_text(LICD_E_NOT_IMPLEMENTED, "the native library is older than the relay");
+    relay_state *rs = (relay_state *)calloc(1, sizeof *rs);
+    if (!rs) Rf_error("out of memory");
+    rs->fn = fn;
+    R_PreserveObject(fn);
+    licd_device *dev = NULL;
+    int rc = api.open_relayed(c->ctx, relay_shim, rs, &dev);
+    if (rc != LICD_OK) {
+        SEXP out = PROTECT(fail(rc, c->ctx));
+        R_ReleaseObject(fn);
+        free(rs);
+        UNPROTECT(1);
+        return out;
+    }
+    SEXP dxp = PROTECT(wrap_dev(xp, c, dev));
+    ((glue_dev *)R_ExternalPtrAddr(dxp))->relay = rs;
+    UNPROTECT(1);
+    return dxp;
+}
+
+SEXP C_relay_forward(SEXP xp, SEXP request) {
+    glue_dev *d = get_dev(xp);
+    size_t len;
+    const uint8_t *p = raw_arg(request, "the request", &len);
+    if (!api.relay_forward)
+        return fail_text(LICD_E_NOT_IMPLEMENTED, "the native library is older than the relay");
+    SEXP out = PROTECT(Rf_allocVector(RAWSXP, LICD_RELAY_MAX));
+    size_t got = 0;
+    int rc = api.relay_forward(d->dev, len ? p : NULL, len, RAW(out), LICD_RELAY_MAX, &got);
+    if (rc != LICD_OK) {
+        UNPROTECT(1);
+        return fail(rc, d->owner->ctx);
+    }
+    out = Rf_xlengthgets(out, (R_xlen_t)got);
+    UNPROTECT(1);
+    return out;
 }
 
 // --- plaintext info -------------------------------------------------------------
@@ -676,6 +770,9 @@ static const R_CallMethodDef calls[] = {
     {"C_counter_increment", (DL_FUNC)&C_counter_increment, 2},
     {"C_app_encrypt", (DL_FUNC)&C_app_encrypt, 3},
     {"C_app_decrypt", (DL_FUNC)&C_app_decrypt, 2},
+    {"C_has_relay", (DL_FUNC)&C_has_relay, 0},
+    {"C_open_relayed", (DL_FUNC)&C_open_relayed, 2},
+    {"C_relay_forward", (DL_FUNC)&C_relay_forward, 2},
     {NULL, NULL, 0}};
 
 void R_init_KeyNubLicDongle(DllInfo *dll) {

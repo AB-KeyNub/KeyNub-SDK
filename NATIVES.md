@@ -99,7 +99,7 @@ executable:
 include(FetchContent)
 FetchContent_Declare(keynub_licdongle
     GIT_REPOSITORY https://github.com/AB-KeyNub/KeyNub-SDK.git
-    GIT_TAG        v1.1.1)
+    GIT_TAG        v1.2.0)
 FetchContent_MakeAvailable(keynub_licdongle)
 target_link_libraries(myapp PRIVATE keynub::licdongle)
 keynub_copy_runtime(myapp)

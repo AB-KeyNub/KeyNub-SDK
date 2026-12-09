@@ -3,7 +3,7 @@
 # keynub_licdongle.cr beside this file makes `require "keynub_licdongle"` find
 # them. The native library is loaded at run time, nothing is linked.
 name: keynub_licdongle
-version: 1.1.1-crystal
+version: 1.2.0-crystal
 description: |
   Client for the KeyNub USB license dongle: verify it is genuine, read and
   write its license records, use its hardware counters and encrypt data so

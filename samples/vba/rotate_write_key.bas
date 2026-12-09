@@ -21,8 +21,8 @@ Attribute VB_Name = "RotateWriteKey"
 ' Output goes to the Immediate window (Ctrl+G) via Debug.Print.
 '
 ' The replacement key is worth what your licence-signing key is worth. It cannot be
-' recovered from the dongle, and a unit rotated to a key you have lost has to come
-' back to be re-provisioned. Do not leave it in the workbook.
+' recovered from the dongle, and a unit rotated to a key you have lost can still be
+' read, but never written to again. Do not leave it in the workbook.
 
 Option Explicit
 

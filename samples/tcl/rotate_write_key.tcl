@@ -16,7 +16,7 @@
 #
 # The replacement key is worth what your licence-signing key is worth. It
 # cannot be recovered from the dongle, and a unit rotated to a key you have
-# lost has to come back to be re-provisioned.
+# lost can still be read, but never written to again.
 lappend auto_path [file join [file dirname [file normalize [info script]]] .. .. bindings tcl]
 package require keynub_licdongle
 

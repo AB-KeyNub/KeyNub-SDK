@@ -235,6 +235,36 @@ package KeyNub_LicDongle is
    function App_Encrypt (D : Dongle; Plaintext : Bytes; Which : Scope) return Bytes;
    function App_Decrypt (D : Dongle; Packed : Bytes) return Bytes;
 
+   -----------------------------------------------------------------------------
+   --  Relay: writing to a dongle attached to another machine
+   -----------------------------------------------------------------------------
+
+   --  The largest relay request or reply, in bytes.
+   Relay_Max : constant := 4416;
+
+   --  Carries one request to the application on the customer's machine and
+   --  returns the reply. Raising Relay_Timeout fails the call with Timeout,
+   --  any other exception with IO_Error; Last_Relay_Error describes it.
+   type Relay_Exchange is access function (Request : Bytes) return Bytes;
+   Relay_Timeout : exception;
+
+   --  The server side: opens a dongle reached through Exchange. Use it like a
+   --  local dongle: Verify_Genuine, Session_Open, Authorize_Write,
+   --  Write_Record. Check the serial Verify_Genuine reports against your own
+   --  records before you write.
+   procedure Open_Relayed
+     (Ctx : aliased in out Context'Class; D : in out Dongle; Exchange : Relay_Exchange);
+
+   --  The client side: passes one request from the licence server to this
+   --  dongle and returns the dongle's reply. A request that is not exactly one
+   --  complete message raises License_Dongle_Error (Invalid_Argument) before
+   --  it reaches the dongle. Ends any session open on this dongle.
+   function Relay (D : Dongle; Request : Bytes) return Bytes;
+
+   --  For a dongle from Open_Relayed: the exception the exchange last raised,
+   --  as Ada.Exceptions.Exception_Information gives it, or "".
+   function Last_Relay_Error (D : Dongle) return String;
+
 private
 
    Chosen_Path : access String := null;
@@ -252,9 +282,18 @@ private
 
    overriding procedure Finalize (Ctx : in out Context);
 
+   type Relay_State is record
+      Exchange   : Relay_Exchange;
+      Last_Error : Text;
+   end record;
+   type Relay_State_Access is access all Relay_State;
+   --  Converted from the C user pointer in the relay shim.
+   pragma No_Strict_Aliasing (Relay_State_Access);
+
    type Dongle is new Ada.Finalization.Limited_Controlled with record
       Handle : System.Address := System.Null_Address;
       Owner  : Context_Access := null;
+      Relay  : Relay_State_Access := null;  --  set by Open_Relayed
    end record;
 
    overriding procedure Finalize (D : in out Dongle);

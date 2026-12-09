@@ -8,12 +8,44 @@ import com.sun.jna.Pointer;
  */
 public final class Dongle implements AutoCloseable {
 
+    /** The largest relay request or reply, in bytes. */
+    public static final int RELAY_MAX = LicdLibrary.RELAY_MAX;
+
     private final LicenseDongleContext context;
     private Pointer handle;
+    // For a dongle from LicenseDongleContext.openRelayed: the native handle calls it until closed.
+    LicdLibrary.RelayCB relayCb;
+    volatile Throwable lastRelayError;
 
     Dongle(LicenseDongleContext context, Pointer handle) {
         this.context = context;
         this.handle = handle;
+    }
+
+    /**
+     * The client side of a relay: pass one request from your licence server to this dongle and
+     * return the dongle's reply. A request that is not exactly one complete message is refused
+     * before it reaches the dongle. This ends any session open on this dongle; open a new one
+     * once the server has finished.
+     */
+    public byte[] relay(byte[] request) {
+        if (request == null) {
+            throw new IllegalArgumentException("request must not be null");
+        }
+        byte[] response = new byte[RELAY_MAX];
+        LicdLibrary.SizeTByReference len = new LicdLibrary.SizeTByReference();
+        Errors.check(LicdLibrary.INSTANCE.licd_relay_forward(handle(), request,
+                new LicdLibrary.SizeT(request.length), response, new LicdLibrary.SizeT(response.length), len),
+                ctxHandle(), "licd_relay_forward");
+        return java.util.Arrays.copyOf(response, (int) len.getValue());
+    }
+
+    /**
+     * For a dongle from {@link LicenseDongleContext#openRelayed}: the exception the exchange last
+     * threw, or {@code null}.
+     */
+    public Throwable lastRelayError() {
+        return lastRelayError;
     }
 
     Pointer handle() {
@@ -70,6 +102,7 @@ public final class Dongle implements AutoCloseable {
         if (handle != null) {
             LicdLibrary.INSTANCE.licd_close(handle);
             handle = null;
+            relayCb = null;
         }
     }
 }

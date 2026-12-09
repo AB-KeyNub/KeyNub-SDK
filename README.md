@@ -181,6 +181,17 @@ Encrypt the constants, tables, thresholds or key material your application canno
 run time. Then removing the check does not unlock the feature — it removes the
 feature's input.
 
+## Writing to a Dongle at a Customer's Site
+
+Your licence server can write to a dongle plugged into a customer's machine while
+your write-auth key stays on the server. The server opens the dongle with
+`licd_open_relayed` and writes as it would locally; your application passes each
+message to the dongle with `licd_relay_forward` and sends the reply back. The
+session is encrypted between your server and the dongle, so your application
+needs no key and cannot change what is written. The `remote_write` samples show
+both halves; [`samples/python/remote_write.py`](samples/python/remote_write.py)
+runs them over HTTP.
+
 ## Trust root
 
 `verify_genuine` validates the device certificate chain against the KeyNub

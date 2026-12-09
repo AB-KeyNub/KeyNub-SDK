@@ -1,11 +1,11 @@
 name = "keynub_samples"
 description = "Samples for the KeyNub License Dongle Ada crate"
-version = "1.1.1"
+version = "1.2.0"
 licenses = "Apache-2.0"
 authors = ["KeyNub"]
 maintainers = ["KeyNub <info@keynub.com>"]
 maintainers-logins = ["ab-tools"]
-executables = ["verify_and_read", "rotate_write_key"]
+executables = ["verify_and_read", "rotate_write_key", "remote_write"]
 
 [[depends-on]]
 keynub_licdongle = "*"

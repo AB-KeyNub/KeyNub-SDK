@@ -90,6 +90,14 @@ interface LicdLibrary extends Library {
         void invoke(int level, String msg, Pointer user);
     }
 
+    /** licd_relay_cb; {@code responseLen} is a {@code size_t *}. */
+    interface RelayCB extends Callback {
+        int invoke(Pointer request, SizeT requestLen, Pointer response, SizeT responseCap,
+                   Pointer responseLen, Pointer user);
+    }
+
+    int RELAY_MAX = 4416; // LICD_RELAY_MAX
+
     // --- functions ---
 
     void licd_version(IntByReference major, IntByReference minor, IntByReference patch);
@@ -105,6 +113,11 @@ interface LicdLibrary extends Library {
     int licd_open(Pointer ctx, byte[] serial, PointerByReference outDev);
     int licd_open_path(Pointer ctx, byte[] path, PointerByReference outDev);
     void licd_close(Pointer dev);
+
+    // JNA binds each function on its first call, so a library without these two loads too.
+    int licd_open_relayed(Pointer ctx, RelayCB cb, Pointer user, PointerByReference outDev);
+    int licd_relay_forward(Pointer dev, byte[] request, SizeT requestLen, byte[] response,
+                           SizeT responseCap, SizeTByReference outResponseLen);
 
     int licd_get_info(Pointer dev, LicdInfo outInfo);
     int licd_get_serial(Pointer dev, byte[] outSerial, SizeT size);

@@ -192,6 +192,54 @@ LICD_API int licd_open_path(licd_ctx *ctx, const char *path, licd_device **out_d
 LICD_API void licd_close(licd_device *dev);
 
 // ============================================================================
+// Relay: writing to a dongle attached to another machine
+// ============================================================================
+//
+// Your licence server writes to a dongle plugged into a customer's machine, and
+// your write-auth key stays on the server. The server opens the dongle with
+// licd_open_relayed and uses it like a local one: licd_verify_genuine,
+// licd_session_open, licd_write_auth, licd_record_write. Every message to the
+// dongle goes to your callback, which carries it to your application on the
+// customer's machine over a channel you choose (HTTPS, for example). There,
+// licd_relay_forward hands it to the attached dongle and returns the reply,
+// which the callback returns to the server.
+//
+// The encrypted session runs between your server and the dongle. The customer's
+// machine carries messages it cannot read or alter, so what is written is
+// decided on your server; the customer's machine can only interrupt it. Check
+// the serial licd_verify_genuine reports against your own records before you
+// write: it identifies the dongle at the other end.
+
+// The largest request or response a relay carries, in bytes: one protocol
+// message, as 64-byte reports.
+#define LICD_RELAY_MAX 4416
+
+// Server side. Deliver `request` (request_len bytes, a multiple of 64) to your
+// application on the customer's machine, have it call licd_relay_forward, and
+// copy the reply into `response` (response_cap is LICD_RELAY_MAX bytes), setting
+// *response_len. Return LICD_OK, or LICD_E_IO, LICD_E_TIMEOUT or
+// LICD_E_NO_DEVICE if no reply could be obtained. Called on the thread that
+// made the licd_* call.
+typedef int (*licd_relay_cb)(const uint8_t *request, size_t request_len, uint8_t *response,
+                             size_t response_cap, size_t *response_len, void *user);
+
+// Server side. Open a dongle reached through `cb`. The handle supports every call
+// that takes a licd_device; close it with licd_close.
+LICD_API int licd_open_relayed(licd_ctx *ctx, licd_relay_cb cb, void *user,
+                               licd_device **out_dev);
+
+// Client side. Pass one request from the server to the dongle `dev` and return
+// the dongle's reply. `response` must hold LICD_RELAY_MAX bytes. A request that
+// is not exactly one complete message is refused with LICD_E_INVALID_ARG before
+// anything reaches the dongle.
+//
+// The dongle holds one session at a time and the server's session replaces any
+// other, so this ends the session `dev` itself had open. Open a new one once the
+// server has finished.
+LICD_API int licd_relay_forward(licd_device *dev, const uint8_t *request, size_t request_len,
+                                uint8_t *response, size_t response_cap, size_t *response_len);
+
+// ============================================================================
 // Info (plaintext, no session required)
 // ============================================================================
 

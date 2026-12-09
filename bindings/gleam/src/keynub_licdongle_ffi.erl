@@ -2,7 +2,7 @@
 %% and turns its structs and error tuples into the records of keynub/licdongle.
 -module(keynub_licdongle_ffi).
 -export([call/2, call_value/2, library_version/0, open/1, with_dongle/2, with_session/2,
-         loaded_library_path/0]).
+         loaded_library_path/0, relay/2]).
 
 -define(LD, 'Elixir.KeyNub.LicDongle').
 
@@ -32,6 +32,17 @@ with_dongle(Serial, Body) ->
 
 with_session(Dongle, Body) ->
     guard(fun() -> unwrap(?LD:with_session(Dongle, Body)) end).
+
+%% An older keynub_licdongle package has no relay/2: a LibraryError then.
+relay(Dongle, Request) ->
+    _ = code:ensure_loaded(?LD),
+    case erlang:function_exported(?LD, relay, 2) of
+        true ->
+            call(<<"relay">>, [Dongle, Request]);
+        false ->
+            {error, {library_error,
+                     <<"this keynub_licdongle package has no KeyNub.LicDongle.relay/2; update it">>}}
+    end.
 
 loaded_library_path() ->
     case ?LD:loaded_library_path() of

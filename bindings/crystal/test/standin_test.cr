@@ -173,6 +173,17 @@ d.authorize_write(REPLACEMENT_KEY)
 d.write_record("lic", bytes("new-key-writes"))
 check(d.read_record("lic") == bytes("new-key-writes"), "write with the new key")
 d.session_close
+
+# Relay, client side: the stand-in answers with every byte inverted, so this
+# pins what crosses the boundary in both directions.
+check(KeyNub::LicDongle::RELAY_MAX == 4416, "relay size")
+request = Bytes.new(128) { |k| k.to_u8 }
+check(d.relay(request) == Bytes.new(128) { |k| k.to_u8 ^ 0xFF_u8 }, "relay reply bytes")
+fails(Status::InvalidArg, "relay request not whole reports") { d.relay(request[0, 100]) }
+d.session_open
+d.relay(request)
+fails(Status::SessionExpired, "relay ends the session") { d.records }
+
 d.close
 check(!d.open?, "closed")
 fails(Status::InvalidArg, "serial after close") { d.serial }

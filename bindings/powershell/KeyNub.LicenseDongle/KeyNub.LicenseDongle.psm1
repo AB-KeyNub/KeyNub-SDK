@@ -296,12 +296,22 @@ function Connect-KeyNubDongle {
     .PARAMETER DevicePath
     The device path from Get-KeyNubDongle. Binds from the Path property of
     piped input.
+    .PARAMETER Exchange
+    Opens a dongle attached to another machine instead (the licence server side
+    of a relay). The script block receives each request as a byte array, carries
+    it to the application on the customer's machine, which passes it to
+    Invoke-KeyNubRelay, and returns the reply. An error it raises fails the
+    command; a System.TimeoutException as Timeout, anything else as Io. Use the
+    result like a local dongle: Confirm-KeyNubDongle, Open-KeyNubSession,
+    Grant-KeyNubWriteAccess, Write-KeyNubRecord.
     .OUTPUTS
     KeyNub.LicenseDongle.Dongle
     .EXAMPLE
     $dongle = Connect-KeyNubDongle
     .EXAMPLE
     Get-KeyNubDongle | Select-Object -First 1 | Connect-KeyNubDongle
+    .EXAMPLE
+    $remote = Connect-KeyNubDongle -Exchange { param($request) Invoke-RestMethod -Method Post -Uri $relayUri -Body $request }
     #>
     [CmdletBinding(DefaultParameterSetName = 'Serial')]
     [OutputType([KeyNub.LicenseDongle.Dongle])]
@@ -310,12 +320,24 @@ function Connect-KeyNubDongle {
         [string]$Serial,
         [Parameter(ParameterSetName = 'Path', Mandatory, ValueFromPipelineByPropertyName)]
         [Alias('Path')]
-        [string]$DevicePath
+        [string]$DevicePath,
+        [Parameter(ParameterSetName = 'Relay', Mandatory)]
+        [scriptblock]$Exchange
     )
     process {
         $ctx = Get-LicdContext -Cmdlet $PSCmdlet
         try {
-            if ($PSCmdlet.ParameterSetName -eq 'Path') {
+            if ($PSCmdlet.ParameterSetName -eq 'Relay') {
+                $carry = $Exchange
+                $relay = {
+                    param([byte[]]$Request)
+                    # The reply as one byte array, or as the bytes a pipeline unrolled it into.
+                    $out = @(& $carry $Request)
+                    if ($out.Count -eq 1 -and $out[0] -is [byte[]]) { , $out[0] } else { , [byte[]]$out }
+                }.GetNewClosure()
+                # Func<byte[], byte[]>, spelt so that Windows PowerShell parses it too.
+                $ctx.OpenRelayed($relay -as [System.Func`2].MakeGenericType([byte[]], [byte[]]))
+            } elseif ($PSCmdlet.ParameterSetName -eq 'Path') {
                 $ctx.OpenByPath($DevicePath)
             } elseif ($Serial) {
                 $ctx.Open($Serial)
@@ -346,6 +368,38 @@ function Disconnect-KeyNubDongle {
     param([Parameter(Mandatory, ValueFromPipeline)][KeyNub.LicenseDongle.Dongle]$Dongle)
     process {
         $Dongle.Dispose()
+    }
+}
+
+function Invoke-KeyNubRelay {
+    <#
+    .SYNOPSIS
+    Passes one relay request from a licence server to a local dongle and returns the reply.
+    .DESCRIPTION
+    The customer's side of a relay (see Connect-KeyNubDongle -Exchange): call it
+    for each request the server sends and send the reply back. A request that is
+    not exactly one complete message is refused before it reaches the dongle.
+    This ends any session open on the dongle; open a new one once the server has
+    finished.
+    .PARAMETER Dongle
+    An open dongle.
+    .PARAMETER Request
+    The request, as the server sent it.
+    .OUTPUTS
+    System.Byte[]
+    .EXAMPLE
+    $reply = Invoke-KeyNubRelay -Dongle $dongle -Request $request
+    #>
+    [CmdletBinding()]
+    [OutputType([byte[]])]
+    param(
+        [Parameter(Mandatory, Position = 0)][KeyNub.LicenseDongle.Dongle]$Dongle,
+        [Parameter(Mandatory, Position = 1)][byte[]]$Request
+    )
+    try {
+        , $Dongle.Relay($Request)
+    } catch {
+        Write-LicdError -Cmdlet $PSCmdlet -ErrorRecord $_
     }
 }
 

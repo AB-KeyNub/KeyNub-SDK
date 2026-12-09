@@ -13,7 +13,9 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <stdexcept>
 #include <string>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -192,6 +194,41 @@ int main() {
     keynub::Dongle again = ctx.open(kSerial);
     keynub::Dongle moved = std::move(again);
     check(moved.isOpen() && !again.isOpen(), "dongle moves");
+
+    // Relay. The stand-in answers a request with every byte inverted, and a
+    // relayed device sends one fixed request through its exchange per call.
+    {
+        Bytes request(128);
+        Bytes inverted(128);
+        for (size_t k = 0; k < request.size(); ++k) {
+            request[k] = static_cast<uint8_t>(k);
+            inverted[k] = static_cast<uint8_t>(~k);
+        }
+        check(keynub::RelayMax == 4416, "RelayMax");
+        check(moved.relay(request) == inverted, "relay inverts");
+        fails(Status::InvalidArgument, "relay of a partial message", [&] { moved.relay(Bytes(100)); });
+
+        keynub::Dongle server = ctx.openRelayed([&](const Bytes &r) { return moved.relay(r); });
+        check(server.getSerial() == kSerial, "serial through the relay");
+        check(!server.lastRelayError(), "no relay error");
+        server.close();
+
+        keynub::Dongle down = ctx.openRelayed([](const Bytes &) -> Bytes {
+            throw std::runtime_error("link down");
+        });
+        fails(Status::Io, "exchange that throws", [&] { down.getSerial(); });
+        check(static_cast<bool>(down.lastRelayError()), "exchange error kept");
+
+        keynub::Dongle slow = ctx.openRelayed([](const Bytes &) -> Bytes {
+            throw std::system_error(std::make_error_code(std::errc::timed_out));
+        });
+        fails(Status::Timeout, "exchange that times out", [&] { slow.getSerial(); });
+
+        keynub::Dongle wrong = ctx.openRelayed([](const Bytes &r) { return r; });
+        fails(Status::Protocol, "exchange with the wrong reply", [&] { wrong.getSerial(); });
+        fails(Status::InvalidArgument, "openRelayed without an exchange",
+              [&] { ctx.openRelayed(keynub::RelayExchange()); });
+    }
 
     if (failures) {
         std::printf("%d check(s) failed\n", failures);

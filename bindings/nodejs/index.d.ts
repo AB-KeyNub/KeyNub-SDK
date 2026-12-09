@@ -137,6 +137,16 @@ export type ProgressCallback = (done: number, total: number) => boolean | void;
 
 export type BytesLike = Buffer | Uint8Array | ArrayBuffer | string;
 
+/** The largest relay request or reply, in bytes. */
+export const RELAY_MAX: number;
+
+/**
+ * Carries one relay request to the customer's machine and returns the reply,
+ * synchronously. An error with code ETIMEDOUT or name TimeoutError reports
+ * KEYNUB_TIMEOUT, any other KEYNUB_IO.
+ */
+export type RelayExchange = (request: Buffer) => BytesLike;
+
 export class Context implements Disposable {
   constructor();
   static libraryVersion(): Version;
@@ -152,6 +162,8 @@ export class Context implements Disposable {
   /** Opens the dongle with this serial, or the first one found. */
   open(serial?: string | null): Dongle;
   openPath(path: string): Dongle;
+  /** Opens a dongle attached to another machine, reached through `exchange` (licence server side). */
+  openRelayed(exchange: RelayExchange): Dongle;
 }
 
 export class Dongle implements Disposable {
@@ -166,6 +178,10 @@ export class Dongle implements Disposable {
   /** Non-throwing licence gate. Fails closed on every kind of failure. */
   isGenuine(): { genuine: boolean; code: ErrorCode | null };
   openSession(): Session;
+  /** Passes one relay request to this dongle and returns its reply (customer's side). */
+  relay(request: BytesLike): Buffer;
+  /** For a dongle from Context.openRelayed: the error the exchange last threw, or null. */
+  lastRelayError: unknown;
 }
 
 export class Session implements Disposable {

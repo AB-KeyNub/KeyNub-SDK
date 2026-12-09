@@ -16,34 +16,44 @@ module KeyNub::LicDongle
   ERROR_SIZE  = 256
   NAME_SIZE   = 256
 
+  # The largest relay request or reply (LICDF_RELAY_MAX).
+  RELAY_MAX = 4416
+
   # :nodoc:
   module Flat
-    # The 28 functions of the flat API: the table's field, the C symbol it is
-    # resolved from, and the C signature as a proc type.
+    # The functions of the flat API: the table's field, the C symbol it is
+    # resolved from, the C signature as a proc type, and `true` for a function
+    # the library may lack (its field is nil then).
     macro define_api(*functions)
       struct Api
         {% for f in functions %}
-          getter {{ f[0].id }} : {{ f[2] }}
+          getter {{ f[0].id }} : {{ f[2] }}{% if f[3] %}?{% end %}
         {% end %}
 
         def initialize(
           {% for f in functions %}
-            @{{ f[0].id }} : {{ f[2] }},
+            @{{ f[0].id }} : {{ f[2] }}{% if f[3] %}?{% end %},
           {% end %}
         )
         end
 
         # Resolves every symbol through the block, which returns the
         # address or a null pointer; the name of the first missing symbol
-        # instead of a table when one is missing.
+        # that is not optional instead of a table when one is missing.
         def self.resolve(& : String -> Void*) : Api | String
           {% for f in functions %}
             %address{f[0]} = yield {{ f[1] }}
-            return {{ f[1] }} if %address{f[0]}.null?
+            {% unless f[3] %}
+              return {{ f[1] }} if %address{f[0]}.null?
+            {% end %}
           {% end %}
           new(
             {% for f in functions %}
-              {{ f[2] }}.new(%address{f[0]}, Pointer(Void).null),
+              {% if f[3] %}
+                %address{f[0]}.null? ? nil : {{ f[2] }}.new(%address{f[0]}, Pointer(Void).null),
+              {% else %}
+                {{ f[2] }}.new(%address{f[0]}, Pointer(Void).null),
+              {% end %}
             {% end %}
           )
         end
@@ -77,6 +87,7 @@ module KeyNub::LicDongle
       {counter_increment, "licdf_counter_increment", Proc(Int32, Int32, Int32*, Int32)},
       {app_encrypt, "licdf_app_encrypt", Proc(Int32, Int32, UInt8*, Int32, UInt8*, Int32, Int32*, Int32)},
       {app_decrypt, "licdf_app_decrypt", Proc(Int32, UInt8*, Int32, UInt8*, Int32, Int32*, Int32)},
+      {relay_forward, "licdf_relay_forward", Proc(Int32, UInt8*, Int32, UInt8*, Int32, Int32*, Int32), true},
       {strerror, "licdf_strerror", Proc(Int32, UInt8*, Int32, Int32)},
       {last_error, "licdf_last_error", Proc(Int32, UInt8*, Int32, Int32)},
     )

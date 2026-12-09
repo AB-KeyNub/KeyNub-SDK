@@ -26,7 +26,7 @@ or straight from the repository, under the package's name (without `--name`,
 raco names it after the last path segment):
 
 ```
-raco pkg install --name keynub-licdongle "https://github.com/AB-KeyNub/KeyNub-SDK.git?path=bindings/racket#racket-v1.1.1"
+raco pkg install --name keynub-licdongle "https://github.com/AB-KeyNub/KeyNub-SDK.git?path=bindings/racket#racket-v1.2.0"
 ```
 
 The package does not contain the native library. Put the library for your
@@ -68,6 +68,9 @@ so the dongle is accessible without root.
   `erase-record!` erases the one record it names.
 - Records are transferred in one call; the flat API has no progress
   reporting.
+- `(dongle-relay d request)` passes one request from your licence server to
+  the dongle and returns the reply (at most `relay-max`, 4416 bytes). It ends
+  the session the dongle had open.
 
 > Read [`docs/integration-security.md`](https://github.com/AB-KeyNub/KeyNub-SDK/blob/master/docs/integration-security.md)
 > before writing the check. `(unless (dongle-genuine? d) (exit 1))` is one

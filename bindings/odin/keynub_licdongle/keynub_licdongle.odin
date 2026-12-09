@@ -34,6 +34,9 @@ ERROR_SIZE :: 256
 @(private)
 NAME_SIZE :: 256
 
+// RELAY_MAX is the size of the largest relay request or reply (LICDF_RELAY_MAX).
+RELAY_MAX :: 4416
+
 // Bits in the flags value of licdf_get_info.
 @(private)
 FLAG_SECURE_ELEMENT_READY :: 0x01
@@ -526,4 +529,28 @@ app_decrypt :: proc(d: Dongle, packed: []u8, allocator := context.allocator) -> 
 		length = i32(len(packed)),
 	}
 	return read_sized(a, args, allocator)
+}
+
+// ---- relay, client side -------------------------------------------------------
+
+// relay passes one request from your licence server to this dongle and returns
+// the reply to send back; the server writes to the dongle this way while its
+// write-auth key stays on the server. A request that is not one complete
+// message returns `.Invalid_Arg`. This ends the session the dongle had open;
+// open a new one afterwards. Free the reply with `delete`.
+@(require_results)
+relay :: proc(d: Dongle, request: []u8, allocator := context.allocator) -> (reply: []u8, err: Error) {
+	a := api() or_return
+	if a.relay_forward == nil {
+		return nil, missing_function("licdf_relay_forward")
+	}
+	spare: u8
+	buffer := make([]u8, RELAY_MAX, allocator)
+	length: i32
+	rc := a.relay_forward(d.handle, input(request, &spare), i32(len(request)), raw_data(buffer), RELAY_MAX, &length)
+	if rc != 0 {
+		delete(buffer, allocator)
+		return nil, error_from_code(rc)
+	}
+	return buffer[:int(length)], nil
 }

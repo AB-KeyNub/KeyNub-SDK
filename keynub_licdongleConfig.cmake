@@ -22,7 +22,7 @@ if(TARGET keynub::licdongle)
     return()
 endif()
 
-set(keynub_licdongle_VERSION "1.1.1")
+set(keynub_licdongle_VERSION "1.2.0")
 
 # --- which prebuilt library: the platform folder for the target ---------------
 if(WIN32)

@@ -68,6 +68,11 @@ so the dongle is accessible without root.
   empty string must not do that.
 - Close what you open: a context closes the dongles still open on it, and a
   dongle closes when its context does.
+- Writing to a dongle on another machine: `ctx.openRelayed(exchange)` on your
+  licence server returns a `Dongle` whose messages `exchange(request)` (bytes,
+  synchronous) carries to the customer's machine, where `dongle.relay(request)`
+  passes each one to the local dongle and returns the reply. `relayMax` is the
+  largest message, in bytes.
 
 > Read [`docs/integration-security.md`](https://github.com/AB-KeyNub/KeyNub-SDK/blob/master/docs/integration-security.md)
 > before writing the check. `if (!dongle.isGenuine) exit(1)` is one line to

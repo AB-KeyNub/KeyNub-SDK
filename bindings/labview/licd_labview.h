@@ -50,6 +50,7 @@ typedef unsigned char uint8_t;
 #define LICDF_SERIAL_SIZE 15
 #define LICDF_PATH_SIZE 512
 #define LICDF_ERROR_SIZE 256
+#define LICDF_RELAY_MAX 4416
 
 /* --- version ------------------------------------------------------------- */
 int32_t licdf_version(int32_t *out_major, int32_t *out_minor, int32_t *out_patch);
@@ -103,6 +104,12 @@ int32_t licdf_app_encrypt(int32_t handle, int32_t scope, const uint8_t *plaintex
                           int32_t *out_len);
 int32_t licdf_app_decrypt(int32_t handle, const uint8_t *packed, int32_t packed_len,
                           uint8_t *out, int32_t out_cap, int32_t *out_len);
+
+/* --- relay, client side: pass each request from your licence server to the
+ * dongle and send the reply back. out holds LICDF_RELAY_MAX bytes. Ends the
+ * session this handle had open. ------------------------------------------- */
+int32_t licdf_relay_forward(int32_t handle, const uint8_t *request, int32_t request_len,
+                            uint8_t *out, int32_t out_cap, int32_t *out_len);
 
 /* --- errors -------------------------------------------------------------- */
 int32_t licdf_last_error(int32_t handle, char *out, int32_t out_size);

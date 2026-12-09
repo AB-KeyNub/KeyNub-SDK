@@ -106,6 +106,9 @@ so the dongle is accessible without root.
   `erase_record` erases the one record it names.
 - Records are transferred in one call; the flat API has no progress
   reporting.
+- `d.relay(request)!` passes one request from your licence server to the
+  dongle and returns the reply (at most `relay_max`, 4416 bytes). It ends the
+  session the dongle had open.
 
 > Read [`docs/integration-security.md`](https://github.com/AB-KeyNub/KeyNub-SDK/blob/master/docs/integration-security.md)
 > before writing the check. `if !d.is_genuine() { exit(1) }` is one

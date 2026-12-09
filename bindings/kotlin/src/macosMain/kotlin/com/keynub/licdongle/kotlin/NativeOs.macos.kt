@@ -1,14 +1,12 @@
 package com.keynub.licdongle.kotlin
 
 import kotlinx.cinterop.ByteVar
-import kotlinx.cinterop.UIntVar
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.toKString
-import kotlinx.cinterop.value
-import platform.darwin._NSGetExecutablePath
+import platform.Foundation.NSBundle
 import platform.posix.PATH_MAX
 import platform.posix.S_IFMT
 import platform.posix.S_IFREG
@@ -31,10 +29,5 @@ internal actual object NativeOs {
         getcwd(buffer, PATH_MAX.toULong())?.toKString()
     }
 
-    actual fun executablePath(): String? = memScoped {
-        val size = alloc<UIntVar>()
-        size.value = (PATH_MAX + 1).toUInt()
-        val buffer = allocArray<ByteVar>(PATH_MAX + 1)
-        if (_NSGetExecutablePath(buffer, size.ptr) == 0) buffer.toKString() else null
-    }
+    actual fun executablePath(): String? = NSBundle.mainBundle.executablePath
 }

@@ -1,5 +1,6 @@
 package com.keynub.licdongle.kotlin
 
+import com.keynub.licdongle.kotlin.cinterop.kn_has_relay_forward
 import com.keynub.licdongle.kotlin.cinterop.kn_licdf_app_decrypt
 import com.keynub.licdongle.kotlin.cinterop.kn_licdf_app_encrypt
 import com.keynub.licdongle.kotlin.cinterop.kn_licdf_close
@@ -19,6 +20,7 @@ import com.keynub.licdongle.kotlin.cinterop.kn_licdf_record_erase_all
 import com.keynub.licdongle.kotlin.cinterop.kn_licdf_record_name
 import com.keynub.licdongle.kotlin.cinterop.kn_licdf_record_read
 import com.keynub.licdongle.kotlin.cinterop.kn_licdf_record_write
+import com.keynub.licdongle.kotlin.cinterop.kn_licdf_relay_forward
 import com.keynub.licdongle.kotlin.cinterop.kn_licdf_session_close
 import com.keynub.licdongle.kotlin.cinterop.kn_licdf_session_open
 import com.keynub.licdongle.kotlin.cinterop.kn_licdf_set_trust_root
@@ -100,6 +102,11 @@ private object ShimFlat : FlatApi {
 
     override fun strerror(status: Int, out: ByteArray, size: Int): Int = out.chars { kn_licdf_strerror(status, it, size) }
     override fun lastError(handle: Int, out: ByteArray, size: Int): Int = out.chars { kn_licdf_last_error(handle, it, size) }
+
+    override fun relayForward(handle: Int, request: ByteArray, length: Int, out: ByteArray, capacity: Int, outLength: IntArray): Int {
+        if (kn_has_relay_forward() == 0) throw LibraryException("the KeyNub library does not export licdf_relay_forward")
+        return request.bytes { r -> out.bytes { o -> outLength.ints { l -> kn_licdf_relay_forward(handle, r, length, o, capacity, l) } } }
+    }
 }
 
 internal actual fun loadFlatApi(path: String): FlatApi {

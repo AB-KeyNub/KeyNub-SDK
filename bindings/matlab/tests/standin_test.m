@@ -109,6 +109,32 @@ dongle.close();
 f = check(f, ~dongle.isOpen(), 'closed');
 ctx.close();
 
+% Relay. The stand-in answers a request with every byte inverted, and a relayed
+% dongle sends one fixed request through its exchange per call.
+rctx = keynub.Context();
+client = rctx.open();
+request = uint8(0:127);
+reply = client.relay(request);
+f = check(f, isequal(reply(:), bitxor(request(:), uint8(255))), 'relay inverts');
+f = fails(f, 'invalidArgument', 'relay of a partial message', @() client.relay(zeros(1, 100, 'uint8')));
+server = rctx.openRelayed(@(r) client.relay(r));
+f = check(f, strcmp(server.getSerial(), serial), 'serial through the relay');
+f = check(f, isempty(server.LastRelayError), 'no relay error');
+server.close();
+down = rctx.openRelayed(@(r) error('test:linkDown', 'link down'));
+f = fails(f, 'io', 'an exchange that raises', @() down.getSerial());
+f = check(f, ~isempty(down.LastRelayError) && strcmp(down.LastRelayError.identifier, 'test:linkDown'), ...
+    'the exchange error is kept');
+down.close();
+slow = rctx.openRelayed(@(r) error('test:timeout', 'no reply'));
+f = fails(f, 'timeout', 'an exchange that times out', @() slow.getSerial());
+slow.close();
+wrong = rctx.openRelayed(@(r) r);
+f = fails(f, 'protocol', 'an exchange with the wrong reply', @() wrong.getSerial());
+wrong.close();
+client.close();
+rctx.close();
+
 if f > 0
     error('KeyNub:licdongle:standinFailed', '%d check(s) failed', f);
 end

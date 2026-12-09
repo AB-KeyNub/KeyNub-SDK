@@ -19,7 +19,7 @@ package require Tcl 8.6-
 package require cffi 2.0
 
 namespace eval ::keynub::licdongle {
-    variable version 1.1.1
+    variable version 1.2.0
 
     # The folder this file lives in; natives/ of an SDK clone is found from here.
     variable here [file dirname [file normalize [::info script]]]
@@ -46,6 +46,8 @@ namespace eval ::keynub::licdongle {
     variable PATH_SIZE 512
     variable ERROR_SIZE 256
     variable NAME_SIZE 256
+    # The largest relay request or reply (LICDF_RELAY_MAX).
+    variable RELAY_MAX 4416
 
     # The SDK's status codes (licd_status).
     variable status_names {
@@ -100,7 +102,7 @@ namespace eval ::keynub::licdongle {
         verify_genuine is_genuine set_trust_root session_open session_close
         with_dongle with_session authorize_write rotate_write_key records
         read_record write_record erase_record erase_all_records read_counter
-        increment_counter app_encrypt app_decrypt last_error_detail
+        increment_counter app_encrypt app_decrypt relay last_error_detail
     }
 }
 
@@ -515,6 +517,26 @@ proc ::keynub::licdongle::app_decrypt {handle packed} {
     Api
     ReadBytes licdf_app_decrypt $handle \
         [list C::licdf_app_decrypt $handle $packed [string length $packed]]
+}
+
+# Passes one request from your licence server to this dongle and returns the
+# reply to send back; the server writes to the dongle this way while its
+# write-auth key stays on the server. A request that is not one complete
+# message raises INVALID_ARG. This ends the session the handle had open.
+proc ::keynub::licdongle::relay {handle request} {
+    variable RELAY_MAX
+    Api
+    # Declared on first use, so a library without the relay still loads.
+    if {[namespace which -command ::keynub::licdongle::C::licdf_relay_forward] eq ""} {
+        if {[catch {Lib function [list licdf_relay_forward ::keynub::licdongle::C::licdf_relay_forward] int {
+                handle int request {bytes[request_len] novaluechecks} request_len int
+                out {bytes[cap] out novaluechecks} cap int len {int out}}}]} {
+            throw {KEYNUB LIBRARY} "the loaded KeyNub library does not export licdf_relay_forward"
+        }
+    }
+    Check licdf_relay_forward $handle \
+        [C::licdf_relay_forward $handle $request [string length $request] reply $RELAY_MAX length]
+    return [string range $reply 0 [expr {$length - 1}]]
 }
 
 # Diagnostic detail for the most recent failure on this dongle; may be empty.

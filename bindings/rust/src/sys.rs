@@ -38,6 +38,8 @@ pub const LICD_E_NOT_IMPLEMENTED: c_int = -19;
 pub const LICD_E_INTERNAL: c_int = -20;
 
 pub const LICD_SERIAL_HEX_LEN: usize = 14;
+/// The largest relay request or reply, in bytes.
+pub const LICD_RELAY_MAX: usize = 4416;
 
 /// Opaque; only ever handled behind a pointer.
 #[repr(C)]
@@ -96,6 +98,16 @@ pub type licd_progress_cb =
     Option<unsafe extern "C" fn(done: u32, total: u32, user: *mut c_void) -> c_int>;
 pub type licd_log_cb =
     Option<unsafe extern "C" fn(level: c_int, msg: *const c_char, user: *mut c_void)>;
+pub type licd_relay_cb = Option<
+    unsafe extern "C" fn(
+        request: *const u8,
+        request_len: usize,
+        response: *mut u8,
+        response_cap: usize,
+        response_len: *mut usize,
+        user: *mut c_void,
+    ) -> c_int,
+>;
 
 extern "C" {
     pub fn licd_version(major: *mut c_int, minor: *mut c_int, patch: *mut c_int);
@@ -121,6 +133,20 @@ extern "C" {
         out_dev: *mut *mut licd_device,
     ) -> c_int;
     pub fn licd_close(dev: *mut licd_device);
+    pub fn licd_open_relayed(
+        ctx: *mut licd_ctx,
+        cb: licd_relay_cb,
+        user: *mut c_void,
+        out_dev: *mut *mut licd_device,
+    ) -> c_int;
+    pub fn licd_relay_forward(
+        dev: *mut licd_device,
+        request: *const u8,
+        request_len: usize,
+        response: *mut u8,
+        response_cap: usize,
+        response_len: *mut usize,
+    ) -> c_int;
 
     pub fn licd_get_info(dev: *mut licd_device, out_info: *mut licd_info) -> c_int;
     pub fn licd_get_serial(dev: *mut licd_device, out: *mut c_char, size: usize) -> c_int;

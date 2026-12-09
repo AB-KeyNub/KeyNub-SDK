@@ -9,6 +9,8 @@
 (defconstant +path-size+ 512)
 (defconstant +error-size+ 256)
 (defconstant +name-size+ 256)
+;;; The largest relay request or reply (LICDF_RELAY_MAX).
+(defconstant +relay-max+ 4416)
 
 ;;; Bits in the flags value of licdf_get_info.
 (defconstant +flag-secure-element-ready+ #x01)
@@ -442,3 +444,21 @@ elevates."
                     (flat-call "licdf_app_decrypt" :int32 handle
                                :pointer input :int32 input-length
                                :pointer buffer :int32 capacity :pointer needed))))))
+
+;;; ---- relay, client side -----------------------------------------------
+
+(defun dongle-relay (d request)
+  "Passes one REQUEST (octets) from your licence server to this dongle and
+returns the reply to send back; the server writes to the dongle this way while
+its write-auth key stays on the server. A request that is not one complete
+message signals LICDONGLE-ERROR with status :INVALID-ARG. This ends the session
+the dongle had open; open a new one afterwards."
+  (let ((handle (handle-of d)))
+    (with-octets (input input-length request)
+      (with-int32 (written)
+        (cffi:with-foreign-pointer (reply +relay-max+)
+          (check "licdf_relay_forward" handle
+                 (flat-call "licdf_relay_forward" :int32 handle
+                            :pointer input :int32 input-length
+                            :pointer reply :int32 +relay-max+ :pointer written))
+          (foreign-octets reply (int32 written)))))))

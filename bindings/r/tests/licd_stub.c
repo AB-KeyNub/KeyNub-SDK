@@ -36,6 +36,8 @@ typedef struct {
 
 struct licd_device {
     licd_ctx *ctx;
+    licd_relay_cb relay_cb; // set by licd_open_relayed
+    void *relay_user;
     int session;
     int write_role;
     int rotated;
@@ -136,8 +138,63 @@ int licd_open_path(licd_ctx *ctx, const char *path, licd_device **out_dev) {
 
 void licd_close(licd_device *dev) { free(dev); }
 
+// Relay. There is no protocol here, so the two halves are modelled on bytes alone:
+// licd_relay_forward answers a request with every byte inverted (and ends the
+// device's session, as the real one does), and a device from licd_open_relayed
+// sends one fixed 64-byte request through its callback at the start of
+// licd_get_info, licd_get_serial, licd_verify_genuine and licd_session_open, and
+// accepts only that inverted reply. A binding test can therefore check the bytes
+// it passes in both directions, and that a callback failure reaches the caller.
+int licd_open_relayed(licd_ctx *ctx, licd_relay_cb cb, void *user, licd_device **out_dev) {
+    if (!ctx || !cb || !out_dev) return fail(LICD_E_INVALID_ARG, "null argument");
+    int rc = open_device(ctx, out_dev);
+    if (rc) return rc;
+    (*out_dev)->relay_cb = cb;
+    (*out_dev)->relay_user = user;
+    return ok();
+}
+
+int licd_relay_forward(licd_device *dev, const uint8_t *request, size_t request_len,
+                       uint8_t *response, size_t response_cap, size_t *response_len) {
+    if (response_len) *response_len = 0;
+    if (!dev || !request || !response || !response_len)
+        return fail(LICD_E_INVALID_ARG, "null argument");
+    if (response_cap < LICD_RELAY_MAX)
+        return fail(LICD_E_INVALID_ARG, "the response buffer must hold LICD_RELAY_MAX bytes");
+    if (request_len == 0 || request_len > LICD_RELAY_MAX || request_len % 64 != 0)
+        return fail(LICD_E_INVALID_ARG, "relay request is not one complete message");
+    dev->session = 0;
+    dev->write_role = 0;
+    for (size_t i = 0; i < request_len; i++) response[i] = (uint8_t)(request[i] ^ 0xFF);
+    *response_len = request_len;
+    return ok();
+}
+
+static int relay_round(licd_device *dev) {
+    if (!dev->relay_cb) return LICD_OK;
+    uint8_t request[64];
+    static uint8_t reply[LICD_RELAY_MAX];
+    size_t got = 0;
+    for (size_t i = 0; i < sizeof(request); i++) request[i] = (uint8_t)(0x10 + i);
+    int rc = dev->relay_cb(request, sizeof(request), reply, sizeof(reply), &got, dev->relay_user);
+    if (rc != LICD_OK) {
+        // Only transport statuses pass through, as in the core.
+        if (rc == LICD_E_TIMEOUT || rc == LICD_E_NO_DEVICE || rc == LICD_E_ACCESS_DENIED ||
+            rc == LICD_E_CANCELLED)
+            return fail(rc, "relay callback failed");
+        return fail(LICD_E_IO, "relay callback failed");
+    }
+    if (got != sizeof(request)) return fail(LICD_E_PROTOCOL, "relay reply has the wrong length");
+    for (size_t i = 0; i < sizeof(request); i++)
+        if (reply[i] != (uint8_t)(request[i] ^ 0xFF))
+            return fail(LICD_E_PROTOCOL, "relay reply is not the dongle's");
+    return LICD_OK;
+}
+
 int licd_get_info(licd_device *dev, licd_info *out_info) {
     if (!dev || !out_info) return fail(LICD_E_INVALID_ARG, "null argument");
+    int rc = relay_round(dev);
+    if (rc) return rc;
     memset(out_info, 0, sizeof(*out_info));
     out_info->proto_version_major = 1;
     out_info->proto_version_minor = 0;
@@ -156,6 +213,8 @@ int licd_get_info(licd_device *dev, licd_info *out_info) {
 
 int licd_get_serial(licd_device *dev, char *out_serial, size_t serial_size) {
     if (!dev || !out_serial) return fail(LICD_E_INVALID_ARG, "null argument");
+    int rc = relay_round(dev);
+    if (rc) return rc;
     if (serial_size < sizeof(STUB_SERIAL)) return fail(LICD_E_RANGE, "serial buffer too small");
     strcpy(out_serial, STUB_SERIAL);
     return ok();
@@ -164,6 +223,8 @@ int licd_get_serial(licd_device *dev, char *out_serial, size_t serial_size) {
 int licd_verify_genuine(licd_device *dev, licd_genuine_result *out_result) {
     if (!dev || !out_result) return fail(LICD_E_INVALID_ARG, "null argument");
     memset(out_result, 0, sizeof(*out_result));
+    int rc = relay_round(dev);
+    if (rc) return rc;
     if (dev->ctx->root_rejects) return fail(LICD_E_CERT_INVALID, "certificate does not chain to the trust root");
     out_result->genuine = 1;
     strcpy(out_result->serial, STUB_SERIAL);
@@ -173,6 +234,8 @@ int licd_verify_genuine(licd_device *dev, licd_genuine_result *out_result) {
 
 int licd_session_open(licd_device *dev) {
     if (!dev) return fail(LICD_E_INVALID_ARG, "null device");
+    int rc = relay_round(dev);
+    if (rc) return rc;
     dev->session = 1;
     dev->write_role = 0;
     return ok();

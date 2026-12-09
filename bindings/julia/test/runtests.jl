@@ -216,4 +216,23 @@ end
             @test success(pipeline(cmd; stdout = stdout, stderr = stderr))
         end
     end
+
+    @testset "relay: exchange failures become statuses" begin
+        ctx = Context()
+        try
+            @test RELAY_MAX == 4416
+            down = open_relayed(_ -> error("link down"), ctx)
+            err = try
+                info(down)
+                nothing
+            catch e
+                e
+            end
+            @test err isa LicenseDongleError && err.status == KN.E_IO
+            @test last_relay_error(down) isa ErrorException
+            close(down)
+        finally
+            close(ctx)
+        end
+    end
 end

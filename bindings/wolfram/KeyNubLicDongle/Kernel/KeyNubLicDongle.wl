@@ -39,6 +39,7 @@ LicDongleReadCounter::usage = "LicDongleReadCounter[handle, id] reads a hardware
 LicDongleIncrementCounter::usage = "LicDongleIncrementCounter[handle, id] increments a counter, irreversibly; needs the write role.";
 LicDongleAppEncrypt::usage = "LicDongleAppEncrypt[handle, data, scope] seals a ByteArray or String so that only a dongle can open it; scope is \"Device\" or \"Developer\".";
 LicDongleAppDecrypt::usage = "LicDongleAppDecrypt[handle, ByteArray] opens data sealed with LicDongleAppEncrypt.";
+LicDongleRelay::usage = "LicDongleRelay[handle, request] passes one request (a ByteArray) from your licence server to the dongle and gives the reply to send back, a ByteArray of at most 4416 bytes. It ends the session the handle had open.";
 LicDongleStatusText::usage = "LicDongleStatusText[status] gives the library's text for a status code.";
 LicDongleLastErrorDetail::usage = "LicDongleLastErrorDetail[handle] gives the library's diagnostic detail for the most recent failure on that handle.";
 
@@ -317,6 +318,34 @@ LicDongleAppEncrypt[handle_Integer, data_, scope : ("Device" | "Developer") : "D
 LicDongleAppDecrypt[handle_Integer, packed_ByteArray] := Module[{p, n, out},
   {p, n} = exportBytes[packed];
   twoCall[handle, "licdf_app_decrypt", api[]["app_decrypt"][handle, p, n, #1, #2, #3] &]];
+
+(* ---- relay, client side ------------------------------------------------- *)
+
+$relayMax = 4416;   (* LICDF_RELAY_MAX: the reply buffer must hold this many bytes *)
+$relay = None;
+
+(* Loaded on its first use, so a library without licdf_relay_forward still
+   serves every other call. *)
+relayFunction[] := (
+  api[];
+  If[$relay === None,
+    $relay = Quiet[ForeignFunctionLoad[$loadedPath, "licdf_relay_forward",
+      {"Integer32", "RawPointer"::["UnsignedInteger8"], "Integer32", "RawPointer"::["UnsignedInteger8"], "Integer32", "RawPointer"::["Integer32"]} -> "Integer32"]]];
+  $relay);
+
+LicDongleRelay[handle_Integer, request_ByteArray] := Module[{f, p, n, out, r, got},
+  f = relayFunction[];
+  If[FailureQ[f],
+    $relay = None;
+    Return[Failure["LicDongleLibrary", <|"MessageTemplate" -> "the KeyNub library `Path` does not export licdf_relay_forward", "MessageParameters" -> <|"Path" -> $loadedPath|>|>]]];
+  {p, n} = exportBytes[request];
+  out = zeroed[$relayMax];
+  {r, got} = withInt[f[handle, p, n, out, $relayMax, #] &];
+  With[{result = Which[
+      r != 0, failOn[handle, r, "licdf_relay_forward"],
+      got == 0, ByteArray[{}],
+      True, RawMemoryImport[out, {"ByteArray", got}]]},
+    release[out]; result]];
 
 End[];
 EndPackage[];

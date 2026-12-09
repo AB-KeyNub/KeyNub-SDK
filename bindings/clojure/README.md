@@ -1,8 +1,8 @@
 # KeyNub License Dongle — Clojure Library
 
 ```clojure
-;; deps.edn: com.keynub/keynub-licdongle-clj {:mvn/version "1.1.1"}
-;; Leiningen: [com.keynub/keynub-licdongle-clj "1.1.1"]
+;; deps.edn: com.keynub/keynub-licdongle-clj {:mvn/version "1.2.0"}
+;; Leiningen: [com.keynub/keynub-licdongle-clj "1.2.0"]
 (require '[keynub.licdongle :as kn])
 
 (kn/with-dongle [d]                      ; the first dongle, or (kn/with-dongle [d serial] ...)
@@ -63,6 +63,10 @@ so the dongle is accessible without root.
   name never wipes the dongle.
 - `read-record` and `write-record!` take an optional `(fn [done total] ...)`
   that cancels the transfer by returning `false`.
+- Writing to a dongle on another machine: `(kn/open-relayed exchange)` on your
+  licence server returns a dongle whose messages `(exchange request-bytes)`
+  carries to the customer's machine, where `(kn/relay dongle request)` passes
+  each one to the local dongle and returns the reply.
 
 > Read [`docs/integration-security.md`](https://github.com/AB-KeyNub/KeyNub-SDK/blob/master/docs/integration-security.md)
 > before writing the check. `(when-not (kn/genuine? d) (System/exit 1))` is one

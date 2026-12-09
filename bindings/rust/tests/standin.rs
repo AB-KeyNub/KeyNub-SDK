@@ -278,3 +278,39 @@ fn session_and_close_semantics() {
     drop(adopted);
     drop(ctx);
 }
+
+/// The stand-in answers a request with every byte inverted, and a relayed
+/// dongle sends one fixed request through its exchange per call.
+#[test]
+#[ignore = "links the ABI stand-in (see the top of tests/standin.rs)"]
+fn relay() {
+    assert_eq!(keynub_licdongle::RELAY_MAX, 4416);
+    let ctx = Context::new().unwrap();
+    let client = ctx.open(None).unwrap();
+    let request: Vec<u8> = (0..128u8).collect();
+    let inverted: Vec<u8> = request.iter().map(|b| !b).collect();
+    assert_eq!(client.relay(&request).unwrap(), inverted);
+    assert_eq!(status(client.relay(&[0u8; 100])), Status::InvalidArgument);
+
+    {
+        let server = ctx.open_relayed(|r| Ok(client.relay(r)?)).unwrap();
+        assert_eq!(server.serial().unwrap(), SERIAL);
+    }
+    {
+        let down = ctx
+            .open_relayed(|_| Err(std::io::Error::new(std::io::ErrorKind::Other, "link down")))
+            .unwrap();
+        assert_eq!(status(down.serial()), Status::Io);
+        assert!(down.take_relay_error().is_some());
+    }
+    {
+        let slow = ctx
+            .open_relayed(|_| Err(std::io::Error::new(std::io::ErrorKind::TimedOut, "no reply")))
+            .unwrap();
+        assert_eq!(status(slow.serial()), Status::Timeout);
+    }
+    {
+        let wrong = ctx.open_relayed(|r| Ok(r.to_vec())).unwrap();
+        assert_eq!(status(wrong.serial()), Status::Protocol);
+    }
+}

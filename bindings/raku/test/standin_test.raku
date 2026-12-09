@@ -185,6 +185,17 @@ $d.authorize-write(REPLACEMENT-KEY);
 $d.write-record('lic', bytes('new-key-writes'));
 check(same($d.read-record('lic'), bytes('new-key-writes')), 'write with the new key');
 $d.session-close;
+
+# Relay, client side: the stand-in answers with every byte inverted, so this
+# pins what crosses the boundary in both directions.
+check(LD::RELAY-MAX == 4416, 'relay size');
+my $request = buf8.new(^128);
+check(same($d.relay($request), buf8.new((^128).map(* +^ 0xFF))), 'relay reply bytes');
+fails(Status::InvalidArg, 'relay request not whole reports', { $d.relay($request.subbuf(0, 100)) });
+$d.session-open;
+$d.relay($request);
+fails(Status::SessionExpired, 'relay ends the session', { $d.records });
+
 $d.close;
 check(!$d.is-open, 'closed');
 fails(Status::InvalidArg, 'serial after close', { $d.serial });

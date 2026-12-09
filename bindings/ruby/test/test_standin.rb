@@ -307,4 +307,31 @@ class TestStandIn < Minitest::Test
     assert @ctx.closed?
     assert_status(K::Error, K::Status::INVALID_ARGUMENT) { @ctx.enumerate }
   end
+
+  # The stand-in answers a request with every byte inverted, and a relayed dongle
+  # sends one fixed request through its exchange per call.
+  def test_relay
+    assert_equal 4416, K::RELAY_MAX
+    request = (0...128).to_a.pack('C*')
+    assert_equal request.bytes.map { |b| 255 - b }.pack('C*'), @dongle.relay(request)
+    assert_status(K::Error, K::Status::INVALID_ARGUMENT) { @dongle.relay("\0" * 100) }
+
+    server = @ctx.open_relayed { |r| @dongle.relay(r) }
+    assert_equal SERIAL, server.serial
+    server.close
+
+    down = @ctx.open_relayed { |_| raise IOError, 'link down' }
+    assert_status(K::Error, K::Status::IO) { down.serial }
+    assert_instance_of IOError, down.last_relay_error
+    down.close
+
+    slow = @ctx.open_relayed(->(_) { raise Errno::ETIMEDOUT })
+    assert_status(K::Error, K::Status::TIMEOUT) { slow.serial }
+    slow.close
+
+    wrong = @ctx.open_relayed { |r| r }
+    assert_status(K::Error, K::Status::PROTOCOL) { wrong.serial }
+    wrong.close
+    assert_raises(ArgumentError) { @ctx.open_relayed }
+  end
 end

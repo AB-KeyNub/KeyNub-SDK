@@ -15,7 +15,7 @@
 #
 # The replacement key is worth what your licence-signing key is worth. It
 # cannot be recovered from the dongle, and a unit rotated to a key you have
-# lost has to come back to be re-provisioned.
+# lost can still be read, but never written to again.
 
 Mix.install([{:keynub_licdongle, path: Path.expand("../../bindings/elixir", __DIR__)}])
 

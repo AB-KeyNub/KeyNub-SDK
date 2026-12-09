@@ -269,6 +269,51 @@ namespace KeyNub.LicenseDongle.StandInTests
         }
 
         [Fact]
+        public void Relay()
+        {
+            using var ctx = LicenseDongleContext.Create();
+            using Dongle client = ctx.Open();
+            Assert.Equal(4416, Dongle.RelayMax);
+
+            byte[] request = Enumerable.Range(0, 128).Select(i => (byte)i).ToArray();
+            byte[] inverted = request.Select(b => (byte)~b).ToArray();
+            Assert.Equal(inverted, client.Relay(request));
+            Fails<LicenseDongleException>(LicdStatus.InvalidArgument, () => client.Relay(new byte[100]));
+            Assert.Throws<ArgumentNullException>(() => client.Relay(null!));
+
+            // A relay ends the client's own session.
+            Session own = client.OpenSession();
+            client.Relay(request);
+            Assert.True(own.IsClosed);
+            client.OpenSession().Dispose();
+
+            using (Dongle server = ctx.OpenRelayed(client.Relay))
+            {
+                Assert.Equal(Serial, server.GetSerial());
+                Assert.Null(server.LastRelayError);
+            }
+
+            using (Dongle down = ctx.OpenRelayed(_ => throw new System.IO.IOException("link down")))
+            {
+                Fails<LicenseDongleException>(LicdStatus.Io, () => down.GetSerial());
+                Assert.IsType<System.IO.IOException>(down.LastRelayError);
+            }
+            using (Dongle slow = ctx.OpenRelayed(_ => throw new TimeoutException("no reply")))
+            {
+                Fails<LicenseDongleException>(LicdStatus.Timeout, () => slow.GetSerial());
+            }
+            using (Dongle wrong = ctx.OpenRelayed(r => r))
+            {
+                Fails<LicenseDongleException>(LicdStatus.Protocol, () => wrong.GetSerial());
+            }
+            using (Dongle oversized = ctx.OpenRelayed(_ => new byte[Dongle.RelayMax + 64]))
+            {
+                Fails<LicenseDongleException>(LicdStatus.Io, () => oversized.GetSerial());
+            }
+            Assert.Throws<ArgumentNullException>(() => ctx.OpenRelayed(null!));
+        }
+
+        [Fact]
         public async Task AsyncVariants()
         {
             using var ctx = LicenseDongleContext.Create();

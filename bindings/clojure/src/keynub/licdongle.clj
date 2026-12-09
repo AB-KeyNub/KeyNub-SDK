@@ -12,7 +12,7 @@
             [clojure.string :as str])
   (:import (com.keynub.licdongle DeviceInfo Dongle DongleInfo GenuineResult LicenseDongleContext
                                  LicenseDongleException OperationCancelledException ProgressCallback
-                                 RecordInfo Scope Session TransferProgress)
+                                 RecordInfo RelayExchange Scope Session TransferProgress)
            (java.nio.charset StandardCharsets)))
 
 (set! *warn-on-reflection* true)
@@ -124,7 +124,7 @@
 
 (defn library-version
   "The version of the native library, which is the SDK version it was built
-  from, as a string such as \"1.1.1\"."
+  from, as a string such as \"1.2.0\"."
   []
   @chosen
   (licd (LicenseDongleContext/libraryVersion)))
@@ -186,6 +186,42 @@
        ~@body
        (finally
          (close ~sym)))))
+
+(def relay-max
+  "The largest relay request or reply, in bytes."
+  4416)
+
+(defn open-relayed
+  "The server side of a relay: opens a dongle attached to another machine.
+  Every message to it goes to (exchange request-bytes), which carries it to
+  your application on the customer's machine (where relay hands it to the
+  dongle) and returns the reply bytes. Use the result like a local dongle:
+  verify-genuine, open-session, authorize-write!, write-record!. Check the
+  serial verify-genuine reports against your own records before you write.
+
+  A java.util.concurrent.TimeoutException or java.net.SocketTimeoutException
+  from exchange fails the call with ::status :timeout, anything else with :io;
+  last-relay-error returns the exception itself."
+  ^Dongle [exchange]
+  (when-not (ifn? exchange)
+    (throw (IllegalArgumentException. "exchange must be a function")))
+  (licd (.openRelayed (context)
+                      (reify RelayExchange
+                        (exchange [_ request] (->bytes (exchange request) "the relay reply"))))))
+
+(defn relay
+  "The client side of a relay: passes one request (bytes) from your licence
+  server to the dongle and returns the dongle's reply bytes. A request that is
+  not exactly one complete message is refused with ::status :invalid-argument
+  before it reaches the dongle. This ends any session open on the dongle; open
+  a new one once the server has finished."
+  ^bytes [^Dongle dongle request]
+  (licd (.relay dongle (->bytes request "request"))))
+
+(defn last-relay-error
+  "For a dongle from open-relayed: the exception the exchange last threw, or nil."
+  [^Dongle dongle]
+  (.lastRelayError dongle))
 
 (defn info
   "The dongle's protocol and firmware versions, storage and status flags."

@@ -7,6 +7,8 @@
 //   keynub-record   list, read, write or erase license records
 //   keynub-counter  read or increment a monotonic counter
 //   keynub-crypto   encrypt data that only a dongle can decrypt, or decrypt it
+//   keynub-relay    passes a request from your licence server to the dongle
+//                   and outputs the dongle's reply
 //
 // Every operation runs in its own encrypted session, opened and closed around
 // it. A failure goes to Node-RED's error handling (a Catch node receives the
@@ -231,4 +233,38 @@ module.exports = function register(RED) {
     });
   }
   RED.nodes.registerType('keynub-crypto', KeynubCryptoNode);
+
+  // --- keynub-relay ---------------------------------------------------------------
+  // The customer's side of a relay: msg.payload is one request from the licence
+  // server; the output carries the dongle's reply back. The server opens the
+  // dongle with Context.openRelayed and writes through these messages.
+  function KeynubRelayNode(config) {
+    RED.nodes.createNode(this, config);
+    const dongle = dongleOf(this, config);
+    this.on('input', (msg, send, done) => {
+      if (!dongle) {
+        done(new Error('no keynub-dongle configured'));
+        return;
+      }
+      try {
+        if (!Buffer.isBuffer(msg.payload) && !(msg.payload instanceof Uint8Array)) {
+          throw new Error('msg.payload must be the request as a Buffer');
+        }
+        let d;
+        try {
+          d = dongle.dongle();
+        } catch (err) {
+          dongle.release();
+          throw err;
+        }
+        msg.payload = d.relay(msg.payload);
+        this.status({ fill: 'green', shape: 'dot', text: 'relayed ' + msg.payload.length + ' bytes' });
+        send(msg);
+        done();
+      } catch (err) {
+        fail(this, msg, err, done);
+      }
+    });
+  }
+  RED.nodes.registerType('keynub-relay', KeynubRelayNode);
 };

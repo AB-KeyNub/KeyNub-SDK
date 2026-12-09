@@ -137,6 +137,27 @@ private package KeyNub_LicDongle.Thin is
      (Ctx : System.Address) return System.Address
      with Convention => C;
 
+   type Relay_Cb is access function
+     (Request      : System.Address;
+      Request_Len  : size_t;
+      Response     : System.Address;
+      Response_Cap : size_t;
+      Response_Len : access size_t;
+      User         : System.Address) return int
+     with Convention => C;
+   type Open_Relayed_Fn is access function
+     (Ctx : System.Address; Cb : Relay_Cb; User : System.Address; Out_Dev : access System.Address)
+      return int
+     with Convention => C;
+   type Relay_Forward_Fn is access function
+     (Dev          : System.Address;
+      Request      : System.Address;
+      Request_Len  : size_t;
+      Response     : System.Address;
+      Response_Cap : size_t;
+      Response_Len : access size_t) return int
+     with Convention => C;
+
    type API is record
       Version           : Version_Fn;
       Init              : Init_Fn;
@@ -166,6 +187,9 @@ private package KeyNub_LicDongle.Thin is
       Free_Buffer       : Free_Buffer_Fn;
       Strerror          : Strerror_Fn;
       Error_Detail      : Error_Detail_Fn;
+      --  null for a library older than the relay, which still loads.
+      Open_Relayed      : Open_Relayed_Fn;
+      Relay_Forward     : Relay_Forward_Fn;
    end record;
 
    --  The bound library, loaded on the first call. Raises Library_Error.

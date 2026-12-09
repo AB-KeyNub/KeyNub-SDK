@@ -24,7 +24,8 @@ program standin_test
     character(len=KEYNUB_DATE_LEN) :: date_text
     character(len=64) :: name
     logical :: genuine, seen_lic, seen_cfg
-    integer(c_int8_t), allocatable :: data(:), blob(:), plain(:)
+    integer(c_int8_t), allocatable :: data(:), blob(:), plain(:), reply(:)
+    integer(c_int8_t) :: request(128)
     integer(c_int8_t) :: root(132), secret(100), nothing(0)
 
     rc = licdf_version(major, minor, patch)
@@ -130,6 +131,21 @@ program standin_test
     call expect(keynub_record_read(h, 'lic', data), LICD_OK, 'read with the new key')
     call check(same(data, bytes('new-key-writes')), 'new key content')
     call expect(licdf_session_close(h), LICD_OK, 'session_close')
+
+    ! Relay, client side: the stand-in answers with every byte inverted, so
+    ! this pins what crosses the boundary in both directions.
+    call check(LICDF_RELAY_MAX == 4416, 'relay size')
+    do i = 1, 128
+        request(i) = int(i - 1, c_int8_t)
+    end do
+    call expect(keynub_relay(h, request, reply), LICD_OK, 'relay')
+    call check(same(reply, not(request)), 'relay reply bytes')
+    call expect(keynub_relay(h, request(1:100), reply), LICD_E_INVALID_ARG, &
+                'relay request not whole reports')
+    call check(size(reply) == 0, 'no reply after a refused request')
+    call expect(licdf_session_open(h), LICD_OK, 'session before relay')
+    call expect(keynub_relay(h, request, reply), LICD_OK, 'relay in a session')
+    call expect(licdf_record_count(h, count), LICD_E_SESSION_EXPIRED, 'relay ends the session')
 
     call expect(licdf_close(h), LICD_OK, 'close')
     call expect(keynub_serial(h, serial_text), LICD_E_INVALID_ARG, 'serial after close')

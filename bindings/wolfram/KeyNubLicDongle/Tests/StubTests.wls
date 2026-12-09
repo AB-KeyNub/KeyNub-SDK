@@ -100,6 +100,16 @@ LicDongleAuthorizeWrite[h, replacementKey];
 LicDongleWriteRecord[h, "lic", "new-key-writes"];
 check[ByteArrayToString[LicDongleReadRecord[h, "lic"]] === "new-key-writes", "the new key writes"];
 LicDongleSessionClose[h];
+
+(* Relay, client side: the stand-in answers with every byte inverted, so this
+   pins what crosses the boundary in both directions. *)
+request = ByteArray[Range[0, 127]];
+check[LicDongleRelay[h, request] === ByteArray[BitXor[Range[0, 127], 255]], "relay reply bytes"];
+check[MatchQ[LicDongleRelay[h, request[[1 ;; 100]]], failureWith[-1]], "a relay request that is not whole reports"];
+LicDongleSessionOpen[h];
+LicDongleRelay[h, request];
+check[MatchQ[LicDongleRecords[h], failureWith[-9]], "relay ends the session"];
+
 LicDongleClose[h];
 check[MatchQ[LicDongleSerial[h], _Failure], "a closed handle refuses calls"];
 

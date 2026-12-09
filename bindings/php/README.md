@@ -33,6 +33,10 @@ in a binding that restates the ABI in another notation.
 - `readRecord`/`writeRecord` accept a `callable(int $done, int $total)`; returning
   `false` cancels. An exception from it is held and re-thrown once the SDK has
   unwound its own transfer.
+- Writing to a dongle on another machine: `$ctx->openRelayed($exchange)` on your
+  licence server returns a `Dongle` whose messages `$exchange(string $request): string`
+  carries to the customer's machine, where `$dongle->relay($request)` passes each
+  one to the local dongle and returns the reply.
 
 > Read [`../../docs/integration-security.md`](https://github.com/AB-KeyNub/KeyNub-SDK/blob/master/docs/integration-security.md)
 > first. `if (!$licensed) die();` is one line to delete, and PHP ships as source.

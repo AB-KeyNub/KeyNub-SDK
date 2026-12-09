@@ -35,6 +35,9 @@ internal interface FlatApi {
     fun appDecrypt(handle: Int, data: ByteArray, length: Int, out: ByteArray, capacity: Int, outLength: IntArray): Int
     fun strerror(status: Int, out: ByteArray, size: Int): Int
     fun lastError(handle: Int, out: ByteArray, size: Int): Int
+
+    /** Throws [LibraryException] when the loaded library does not export licdf_relay_forward. */
+    fun relayForward(handle: Int, request: ByteArray, length: Int, out: ByteArray, capacity: Int, outLength: IntArray): Int
 }
 
 /** Loads the flat API from the library file at path; throws with the reason when it cannot. */

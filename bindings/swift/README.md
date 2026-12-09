@@ -25,7 +25,7 @@ repository itself:
 ```swift
 // Package.swift
 dependencies: [
-    .package(url: "https://github.com/AB-KeyNub/KeyNub-SDK.git", exact: "1.1.1-swift"),
+    .package(url: "https://github.com/AB-KeyNub/KeyNub-SDK.git", exact: "1.2.0-swift"),
 ],
 targets: [
     .executableTarget(name: "MyApp", dependencies: [
@@ -35,7 +35,7 @@ targets: [
 ```
 
 In Xcode: File > Add Package Dependencies, the repository URL, dependency rule
-*Exact Version* `1.1.1-swift`.
+*Exact Version* `1.2.0-swift`.
 
 A package dependency is a clone of the repository, and the clone carries the
 prebuilt library for every platform under `natives/`. The package finds
@@ -72,6 +72,11 @@ the library once; `Library.loadedPath` tells which.
   string must not do that.
 - Contexts, dongles and sessions close themselves when deinitialised, and a
   context closes the dongles still open on it.
+- Writing to a dongle on another machine: `ctx.openRelayed { request in ... }` on
+  your licence server returns a `Dongle` whose messages the closure carries to the
+  customer's machine, where `dongle.relay(request)` passes each one to the local
+  dongle and returns the reply. Throwing `RelayTimeoutError` reports `.timeout`;
+  `relayMax` is the largest message, in bytes.
 
 > Read [`docs/integration-security.md`](https://github.com/AB-KeyNub/KeyNub-SDK/blob/master/docs/integration-security.md)
 > before writing the check. `guard dongle.isGenuine else { exit(1) }` compiles to

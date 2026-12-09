@@ -49,10 +49,41 @@ public final class Dongle {
     private var handle: OpaquePointer?
     private let lock = NSLock()
 
-    init(context: Context, handle: OpaquePointer) {
+    // For a dongle from Context.openRelayed: the exchange, which the native
+    // handle reaches through its user pointer until it is closed.
+    private var relayBox: RelayBox?
+
+    init(context: Context, handle: OpaquePointer, relay: RelayBox? = nil) {
         self.context = context
         self.api = context.api
         self.handle = handle
+        self.relayBox = relay
+    }
+
+    /// For a dongle from `Context.openRelayed`: the error the exchange last
+    /// threw, or `nil`.
+    public var lastRelayError: Error? { relayBox?.error }
+
+    /// The client side of a relay: passes one request from your licence server
+    /// to this dongle and returns the dongle's reply. A request that is not
+    /// exactly one complete message is refused with `.invalidArgument` before it
+    /// reaches the dongle. This ends any session open on this dongle; open a new
+    /// one once the server has finished.
+    public func relay(_ request: [UInt8]) throws -> [UInt8] {
+        let h = try requireHandle()
+        guard let relayForward = api.relayForward else {
+            throw LicenseDongleError(status: Status.notImplemented.rawValue, operation: "licd_relay_forward",
+                                     detail: "the native library is older than the relay")
+        }
+        var reply = [UInt8](repeating: 0, count: relayMax)
+        var length = 0
+        let rc = request.withUnsafeBufferPointer { req in
+            reply.withUnsafeMutableBufferPointer { rsp in
+                relayForward(h, req.baseAddress, req.count, rsp.baseAddress, rsp.count, &length)
+            }
+        }
+        try check(api, rc, "licd_relay_forward", context: contextHandle)
+        return Array(reply.prefix(length))
     }
 
     deinit {
@@ -68,6 +99,7 @@ public final class Dongle {
             if let h = handle {
                 api.close(h)
                 handle = nil
+                relayBox = nil // only after the close: the handle calls it until then
             }
         }
     }
@@ -147,5 +179,51 @@ public final class Dongle {
     func closeSession() {
         guard let h = lock.withLock({ handle }) else { return }
         _ = api.sessionClose(h)
+    }
+}
+
+/// The largest relay request or reply, in bytes.
+public let relayMax = 4416
+
+/// Carries one relay request to the customer's machine and returns the reply
+/// (see `Context.openRelayed`).
+public typealias RelayExchange = ([UInt8]) throws -> [UInt8]
+
+/// Thrown by a relay exchange when no reply came in time; reported as `.timeout`.
+public struct RelayTimeoutError: Error, Sendable {
+    public init() {}
+}
+
+/// Carries a `RelayExchange` across the C boundary through the `user` pointer.
+/// An error it throws is kept and reported to the SDK as a status.
+final class RelayBox {
+    let exchange: RelayExchange
+    var error: Error?
+
+    init(_ exchange: @escaping RelayExchange) {
+        self.exchange = exchange
+    }
+
+    static let shim: RelayFn = { request, requestLen, response, responseCap, responseLen, user in
+        guard let user = user else { return Status.io.rawValue }
+        let box = Unmanaged<RelayBox>.fromOpaque(user).takeUnretainedValue()
+        do {
+            let bytes = requestLen > 0 && request != nil
+                ? Array(UnsafeBufferPointer(start: request, count: requestLen)) : []
+            let reply = try box.exchange(bytes)
+            guard reply.count <= responseCap, let response = response, let responseLen = responseLen else {
+                box.error = LicenseDongleError(status: Status.io.rawValue, operation: "relay exchange",
+                                               detail: "the reply exceeds relayMax")
+                return Status.io.rawValue
+            }
+            if !reply.isEmpty {
+                reply.withUnsafeBufferPointer { response.update(from: $0.baseAddress!, count: reply.count) }
+            }
+            responseLen.pointee = reply.count
+            return Status.ok.rawValue
+        } catch {
+            box.error = error
+            return error is RelayTimeoutError ? Status.timeout.rawValue : Status.io.rawValue
+        }
     }
 }

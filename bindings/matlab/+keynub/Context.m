@@ -78,6 +78,29 @@ classdef Context < handle
             keynub.internal.call('set_trust_root', obj.checkedHandle(), der);
         end
 
+        function dongle = openRelayed(obj, exchange)
+            %OPENRELAYED Opens a dongle attached to another machine (server side).
+            %   Every message to it goes to EXCHANGE, a function handle that
+            %   takes one request (uint8), carries it to your application on the
+            %   customer's machine (where keynub.Dongle.relay hands it to the
+            %   dongle) and returns the reply (uint8). Use the result like a
+            %   local dongle: verifyGenuine, openSession, authorizeWrite,
+            %   writeRecord. Check the serial verifyGenuine reports against your
+            %   own records before you write.
+            %
+            %   An error EXCHANGE raises fails the call with
+            %   KeyNub:licdongle:timeout when its identifier ends in ':timeout',
+            %   otherwise with KeyNub:licdongle:io; the dongle's LastRelayError
+            %   returns it.
+            if ~isa(exchange, 'function_handle')
+                error('KeyNub:licdongle:invalidArgument', 'the exchange must be a function handle');
+            end
+            state = containers.Map('KeyType', 'char', 'ValueType', 'any');
+            carry = @(request) keynub.internal.relayExchange(exchange, state, request);
+            dongle = keynub.Dongle(obj, ...
+                keynub.internal.call('open_relayed', obj.checkedHandle(), carry), state);
+        end
+
         function detail = lastErrorDetail(obj)
             %LASTERRORDETAIL Diagnostic detail for the most recent failure.
             detail = keynub.internal.call('error_detail', obj.checkedHandle());

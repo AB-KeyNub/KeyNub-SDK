@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using KeyNub.LicenseDongle.Interop;
@@ -13,14 +14,60 @@ namespace KeyNub.LicenseDongle
     /// </summary>
     public sealed class Dongle : IDisposable
     {
+        /// <summary>The largest relay request or reply, in bytes.</summary>
+        public const int RelayMax = NativeMethods.RelayMax;
+
         private readonly LicenseDongleContext _context;
         private readonly LicdDeviceHandle _handle;
         private Session? _session;
+
+        // For a dongle from LicenseDongleContext.OpenRelayed: the exchange, which the native
+        // handle reaches through its user pointer until it is closed.
+        private GCHandle _relayTarget;
 
         internal Dongle(LicenseDongleContext context, LicdDeviceHandle handle)
         {
             _context = context;
             _handle = handle;
+        }
+
+        internal Dongle(LicenseDongleContext context, LicdDeviceHandle handle, GCHandle relayTarget)
+            : this(context, handle)
+        {
+            _relayTarget = relayTarget;
+        }
+
+        /// <summary>
+        /// For a dongle from <see cref="LicenseDongleContext.OpenRelayed"/>: the exception the
+        /// exchange last threw, or <c>null</c>.
+        /// </summary>
+        public Exception? LastRelayError =>
+            _relayTarget.IsAllocated ? ((Callbacks.RelayTarget)_relayTarget.Target!).LastError : null;
+
+        /// <summary>
+        /// The client side of a relay: passes one request from your licence server to this dongle and
+        /// returns the dongle's reply. A request that is not exactly one complete message is refused
+        /// before it reaches the dongle. This ends any session open on this dongle; open a new one
+        /// once the server has finished.
+        /// </summary>
+        public byte[] Relay(byte[] request)
+        {
+            if (request == null)
+            {
+                throw new ArgumentNullException(nameof(request));
+            }
+            var response = new byte[RelayMax];
+            int rc = NativeMethods.licd_relay_forward(_handle, request, (UIntPtr)request.Length,
+                response, (UIntPtr)response.Length, out UIntPtr len);
+            if (rc != (int)LicdStatus.InvalidArgument && _session != null)
+            {
+                // The dongle ended it; closing it again here would end the server's session.
+                _session.MarkEnded();
+                _session = null;
+            }
+            Errors.Check(rc, ContextHandle, "licd_relay_forward");
+            Array.Resize(ref response, checked((int)len.ToUInt64()));
+            return response;
         }
 
         internal LicdDeviceHandle Handle => _handle;
@@ -118,6 +165,10 @@ namespace KeyNub.LicenseDongle
             _session?.Dispose();
             _session = null;
             _handle.Dispose();
+            if (_relayTarget.IsAllocated && _handle.IsClosed)
+            {
+                _relayTarget.Free();
+            }
         }
     }
 }

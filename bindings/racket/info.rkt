@@ -6,7 +6,7 @@
 
 (define pkg-desc
   "KeyNub License Dongle: verify that a dongle is genuine, read and write the license records it holds, use its hardware counters and seal data that only a dongle can open.")
-(define version "1.1.1")
+(define version "1.2.0")
 (define pkg-authors '(KeyNub))
 (define license 'Apache-2.0)
 

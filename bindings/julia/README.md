@@ -74,6 +74,10 @@ handles, then compiles a stand-in for the C ABI from `test/stub/licd_stub.c`
 - `read_record` and `write_record` take `progress = (done, total) -> Bool`;
   returning `false` cancels. An exception inside the callback cancels the transfer
   rather than unwinding through the C frames, which would strand the device.
+- Writing to a dongle on another machine: `open_relayed(ctx) do request ... end`
+  on your licence server returns a `Dongle` whose messages the block carries to the
+  customer's machine, where `relay(dongle, request)` passes each one to the local
+  dongle and returns the reply. `RELAY_MAX` is the largest message, in bytes.
 
 > Read [`../../docs/integration-security.md`](https://github.com/AB-KeyNub/KeyNub-SDK/blob/master/docs/integration-security.md)
 > first. `if is_genuine(dongle)` is one line to delete, and Julia ships as source

@@ -63,6 +63,16 @@ else, compare `Error.Status`.
 `dongle.IsGenuine()` is the non-erroring form for a gate, and **fails closed**: a
 missing dongle, an I/O error and an invalid certificate all report `false`.
 
+## Writing to a Dongle on Another Machine
+
+- `ctx.OpenRelayed(exchange)` (licence server) opens a dongle on a customer's
+  machine; `exchange func(request []byte) ([]byte, error)` carries each message
+  there. Use the result like a local dongle.
+- `dongle.Relay(request)` (customer's machine) passes one request to the local
+  dongle and returns its reply. `keynub.RelayMax` is the largest message, in bytes.
+
+`samples/go/remote_write` runs both halves in one program.
+
 ## Concurrency
 
 `Context` is safe for concurrent use. A `Dongle` must be used by one goroutine at

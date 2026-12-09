@@ -48,6 +48,66 @@ namespace KeyNub.LicenseDongle.Interop
             internal CancellationToken CancellationToken { get; }
         }
 
+        /// <summary>The relay callback passed to <c>licd_open_relayed</c>.</summary>
+        internal static readonly LicdRelayCallback Relay = OnRelay;
+
+        /// <summary>What a relayed dongle sends its requests through, and the last exception it threw.</summary>
+        internal sealed class RelayTarget
+        {
+            internal RelayTarget(Func<byte[], byte[]> exchange)
+            {
+                Exchange = exchange;
+            }
+
+            internal Func<byte[], byte[]> Exchange { get; }
+
+            internal Exception? LastError { get; set; }
+        }
+
+        [AOT.MonoPInvokeCallback(typeof(LicdRelayCallback))]
+        private static int OnRelay(IntPtr request, UIntPtr requestLen, IntPtr response, UIntPtr responseCap,
+            IntPtr responseLen, IntPtr user)
+        {
+            if (user == IntPtr.Zero || !(GCHandle.FromIntPtr(user).Target is RelayTarget target))
+            {
+                return (int)LicdStatus.Io;
+            }
+            try
+            {
+                var buffer = new byte[checked((int)requestLen.ToUInt64())];
+                Marshal.Copy(request, buffer, 0, buffer.Length);
+                byte[] reply = target.Exchange(buffer)
+                    ?? throw new InvalidOperationException("The relay exchange returned null.");
+                if ((ulong)reply.Length > responseCap.ToUInt64())
+                {
+                    throw new InvalidOperationException(
+                        $"The relay reply of {reply.Length} bytes exceeds RelayMax ({responseCap}).");
+                }
+                Marshal.Copy(reply, 0, response, reply.Length);
+                Marshal.WriteIntPtr(responseLen, new IntPtr(reply.Length));
+                return (int)LicdStatus.Ok;
+            }
+            catch (Exception e)
+            {
+                // Never let an exception cross into native code: report it as a status.
+                target.LastError = e;
+                return (int)(IsTimeout(e) ? LicdStatus.Timeout : LicdStatus.Io);
+            }
+        }
+
+        // A TimeoutException, also when a script host wraps it in an exception of its own.
+        private static bool IsTimeout(Exception? e)
+        {
+            for (; e != null; e = e.InnerException)
+            {
+                if (e is TimeoutException)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         [AOT.MonoPInvokeCallback(typeof(LicdLogCallback))]
         private static void OnLog(LogLevel level, IntPtr msg, IntPtr user)
         {

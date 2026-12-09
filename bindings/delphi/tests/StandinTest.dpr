@@ -50,6 +50,69 @@ begin
   end;
 end;
 
+// Relay exchanges for the stand-in, which answers a request with every byte
+// inverted and sends one fixed request through the exchange of a relayed device
+// per call.
+function ForwardToClient(request: PByte; request_len: NativeUInt; response: PByte;
+  response_cap: NativeUInt; out response_len: NativeUInt; user: Pointer): Integer; cdecl;
+begin
+  Result := licd_relay_forward(TLicdDevice(user), request, request_len, response, response_cap,
+    response_len);
+end;
+
+function LinkDown(request: PByte; request_len: NativeUInt; response: PByte;
+  response_cap: NativeUInt; out response_len: NativeUInt; user: Pointer): Integer; cdecl;
+begin
+  response_len := 0;
+  Result := LICD_E_TIMEOUT;
+end;
+
+function EchoBack(request: PByte; request_len: NativeUInt; response: PByte;
+  response_cap: NativeUInt; out response_len: NativeUInt; user: Pointer): Integer; cdecl;
+begin
+  Move(request^, response^, request_len);
+  response_len := request_len;
+  Result := LICD_OK;
+end;
+
+procedure TestRelay(Ctx: TLicdCtx);
+var
+  Client, Server: TLicdDevice;
+  Request: array[0..127] of Byte;
+  Reply: array[0..LICD_RELAY_MAX - 1] of Byte;
+  ReplyLen: NativeUInt;
+  I: Integer;
+  Inverted: Boolean;
+  Serial: array[0..LICD_SERIAL_HEX_LEN] of AnsiChar;
+begin
+  Expect(licd_open(Ctx, nil, Client), LICD_OK, 'relay: open the client');
+  for I := 0 to High(Request) do
+    Request[I] := I;
+  Expect(licd_relay_forward(Client, @Request[0], SizeOf(Request), @Reply[0], SizeOf(Reply), ReplyLen),
+    LICD_OK, 'licd_relay_forward');
+  Inverted := ReplyLen = SizeOf(Request);
+  for I := 0 to High(Request) do
+    if Reply[I] <> (Request[I] xor $FF) then
+      Inverted := False;
+  Check(Inverted, 'the reply is the inverted request');
+  Expect(licd_relay_forward(Client, @Request[0], 100, @Reply[0], SizeOf(Reply), ReplyLen),
+    LICD_E_INVALID_ARG, 'a partial message');
+
+  Expect(licd_open_relayed(Ctx, ForwardToClient, Client, Server), LICD_OK, 'licd_open_relayed');
+  Expect(licd_get_serial(Server, @Serial[0], SizeOf(Serial)), LICD_OK, 'serial through the relay');
+  Check(AnsiString(PAnsiChar(@Serial[0])) = SERIAL, 'relayed serial');
+  licd_close(Server);
+
+  Expect(licd_open_relayed(Ctx, LinkDown, nil, Server), LICD_OK, 'licd_open_relayed (link down)');
+  Expect(licd_get_serial(Server, @Serial[0], SizeOf(Serial)), LICD_E_TIMEOUT, 'a timeout passes through');
+  licd_close(Server);
+
+  Expect(licd_open_relayed(Ctx, EchoBack, nil, Server), LICD_OK, 'licd_open_relayed (echo)');
+  Expect(licd_get_serial(Server, @Serial[0], SizeOf(Serial)), LICD_E_PROTOCOL, 'the wrong reply');
+  licd_close(Server);
+  licd_close(Client);
+end;
+
 function ReadRecord(Dev: TLicdDevice; const Name: AnsiString; out Data: AnsiString): Integer;
 var
   Buf: array[0..4095] of Byte;
@@ -206,6 +269,7 @@ begin
   Expect(licd_session_close(Dev), LICD_OK, 'licd_session_close');
 
   licd_close(Dev);
+  TestRelay(Ctx);
   licd_free(Ctx);
 
   if Failures > 0 then

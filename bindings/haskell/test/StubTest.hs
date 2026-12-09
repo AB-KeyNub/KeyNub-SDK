@@ -119,6 +119,17 @@ main = do
   writeRecord d "lic" (BC.pack "new-key-writes")
   readRecord d "lic" >>= \r -> check (BC.unpack r == "new-key-writes") "the new key writes"
   sessionClose d
+
+  -- Relay, client side: the stand-in answers with every byte inverted, so
+  -- this pins what crosses the boundary in both directions.
+  check (relayMax == 4416) "relay size"
+  let request = BS.pack [0 .. 127]
+  relay d request >>= \reply -> check (reply == BS.map (`xor` 0xFF) request) "relay reply bytes"
+  fails InvalidArg "a relay request that is not whole reports" (relay d (BS.take 100 request))
+  sessionOpen d
+  _ <- relay d request
+  fails SessionExpired "relay ends the session" (records d)
+
   close d
   r <- try (serial d)
   check (either (\(_ :: LicDongleError) -> True) (const False) r) "a closed handle refuses calls"

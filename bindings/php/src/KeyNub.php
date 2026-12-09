@@ -254,6 +254,56 @@ final class Context
     }
 
     /**
+     * The server side of a relay: opens a dongle attached to another machine.
+     * Every message to it goes to `$exchange(string $request): string`, which
+     * carries it to your application on the customer's machine (where
+     * Dongle::relay() hands it to the dongle) and returns the reply. Use the
+     * result like a local dongle: verifyGenuine(), openSession(),
+     * authorizeWrite(), writeRecord(). Check the serial verifyGenuine() reports
+     * against your own records before you write.
+     *
+     * An exception from the exchange fails the call with Status::IO;
+     * Dongle::lastRelayError() returns the exception itself.
+     */
+    public function openRelayed(callable $exchange): Dongle
+    {
+        if (!Native::hasRelay()) {
+            throw Errors::make(Status::NOT_IMPLEMENTED, 'licd_open_relayed',
+                'the native library is older than the relay');
+        }
+        $state = new \stdClass();
+        $state->error = null;
+        $callback = static function ($request, $requestLen, $response, $responseCap, $responseLen, $user)
+            use ($exchange, $state): int {
+            try {
+                $reply = $exchange($requestLen > 0 ? FFI::string($request, $requestLen) : '');
+                if (!\is_string($reply)) {
+                    throw new \UnexpectedValueException('the relay exchange must return a string');
+                }
+                $length = \strlen($reply);
+                if ($length > $responseCap) {
+                    throw new \LengthException("the relay reply of $length bytes exceeds RELAY_MAX");
+                }
+                if ($length > 0) {
+                    FFI::memcpy($response, $reply, $length);
+                }
+                $responseLen[0] = $length;
+                return Status::OK;
+            } catch (\Throwable $e) {
+                // Throwing through C would skip the SDK's own cleanup: report a status.
+                $state->error = $e;
+                return Status::IO;
+            }
+        };
+        $handle = $this->ffi->new('licd_device*');
+        $this->check(
+            $this->ffi->licd_open_relayed($this->handle(), $callback, null, FFI::addr($handle)),
+            'licd_open_relayed'
+        );
+        return new Dongle($this, $handle, $callback, $state);
+    }
+
+    /**
      * Adopts a device opened through the C ABI directly, so this binding can be
      * introduced into existing FFI code a call at a time.
      */
@@ -268,10 +318,51 @@ final class Dongle
 {
     private ?FFI\CData $handle;
 
-    /** @internal */
-    public function __construct(private Context $context, FFI\CData $handle)
-    {
+    /** The largest relay request or reply, in bytes. */
+    public const RELAY_MAX = Native::RELAY_MAX;
+
+    /**
+     * @internal
+     * @param ?\Closure $relayCallback for a dongle from Context::openRelayed(): held
+     *        for as long as the native handle can call it
+     */
+    public function __construct(
+        private Context $context,
+        FFI\CData $handle,
+        private ?\Closure $relayCallback = null,
+        private ?\stdClass $relayState = null,
+    ) {
         $this->handle = $handle;
+    }
+
+    /** For a dongle from Context::openRelayed(): what the exchange last threw, or null. */
+    public function lastRelayError(): ?\Throwable
+    {
+        return $this->relayState?->error;
+    }
+
+    /**
+     * The client side of a relay: passes one request from your licence server to
+     * this dongle and returns the dongle's reply. A request that is not exactly
+     * one complete message is refused with Status::INVALID_ARGUMENT before it
+     * reaches the dongle. This ends any session open on this dongle; open a new
+     * one once the server has finished.
+     */
+    public function relay(string $request): string
+    {
+        if (!Native::hasRelay()) {
+            throw Errors::make(Status::NOT_IMPLEMENTED, 'licd_relay_forward',
+                'the native library is older than the relay');
+        }
+        $ffi = $this->context->ffi();
+        $response = $ffi->new('uint8_t[' . self::RELAY_MAX . ']');
+        $length = $ffi->new('size_t[1]');
+        $this->context->check(
+            $ffi->licd_relay_forward($this->handle(), Native::bytes($request), \strlen($request),
+                $response, self::RELAY_MAX, FFI::addr($length[0])),
+            'licd_relay_forward'
+        );
+        return $length[0] > 0 ? FFI::string($response, $length[0]) : '';
     }
 
     public function isOpen(): bool
@@ -285,6 +376,7 @@ final class Dongle
             $handle = $this->handle;
             $this->handle = null;
             $this->context->ffi()->licd_close($handle);
+            $this->relayCallback = null;
         }
     }
 

@@ -87,4 +87,7 @@ loaded at run time; nothing is linked.")
    #:increment-counter
    ;; app-data encryption
    #:app-encrypt
-   #:app-decrypt))
+   #:app-decrypt
+   ;; relay, client side
+   #:+relay-max+
+   #:dongle-relay))

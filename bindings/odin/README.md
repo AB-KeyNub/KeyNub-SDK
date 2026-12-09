@@ -63,7 +63,7 @@ so the dongle is accessible without root.
   `or_return` works on it. The error is nil on success, a `kn.Status` for a
   failed dongle call (`.No_Device`, `.Not_Genuine`, `.Auth_Required`, ...)
   and a `kn.Library_Error` for a loading problem (`.Load_Failed`,
-  `.Already_Loaded`). `kn.error_message(err)` returns the library's text for
+  `.Already_Loaded`, `.Missing_Function`). `kn.error_message(err)` returns the library's text for
   a status and what was tried for a loading problem; `kn.last_error(d)`
   returns the library's diagnostic detail for the most recent failure on a
   dongle.
@@ -95,6 +95,9 @@ so the dongle is accessible without root.
   `erase_record` erases the one record it names.
 - Records are transferred in one call; the flat API has no progress
   reporting.
+- `kn.relay(d, request)` passes one request from your licence server to the
+  dongle and returns the reply (at most `kn.RELAY_MAX`, 4416 bytes; free it
+  with `delete`). It ends the session the dongle had open.
 
 > Read [`docs/integration-security.md`](https://github.com/AB-KeyNub/KeyNub-SDK/blob/master/docs/integration-security.md)
 > before writing the check. `if !kn.is_genuine(d) { os.exit(1) }` is one

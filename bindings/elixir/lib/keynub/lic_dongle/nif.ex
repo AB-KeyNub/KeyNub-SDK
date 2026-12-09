@@ -41,6 +41,7 @@ defmodule KeyNub.LicDongle.Nif do
   def counter_increment(_handle, _id), do: nif_error()
   def app_encrypt(_handle, _scope, _plaintext, _capacity), do: nif_error()
   def app_decrypt(_handle, _packed, _capacity), do: nif_error()
+  def relay_forward(_handle, _request), do: nif_error()
 
   defp nif_error, do: :erlang.nif_error(:nif_not_loaded)
 end

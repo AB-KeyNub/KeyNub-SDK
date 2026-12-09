@@ -41,7 +41,8 @@ export LicenseDongleError, NotGenuineError, CertificateInvalidError,
 export library_version, enumerate_dongles, open_dongle, open_path, set_trust_root!,
        last_error_detail, info, serial, verify_genuine, is_genuine, session,
        authorize_write, rotate_write_key, list_records, read_record, write_record, erase_record,
-       erase_all_records, read_counter, increment_counter, app_encrypt, app_decrypt
+       erase_all_records, read_counter, increment_counter, app_encrypt, app_decrypt,
+       open_relayed, relay, last_relay_error, RELAY_MAX
 
 # --- library discovery -------------------------------------------------------
 
@@ -375,7 +376,66 @@ end
 mutable struct Dongle
     handle::Ptr{Cvoid}
     ctx::Context
+    # For a dongle from `open_relayed`: the exchange, which the native handle calls
+    # through its user pointer until it is closed, and what it last threw.
+    relay::Any
 end
+Dongle(handle::Ptr{Cvoid}, ctx::Context) = Dongle(handle, ctx, nothing)
+
+"""The largest relay request or reply, in bytes."""
+const RELAY_MAX = 4416
+
+mutable struct _RelayState
+    exchange::Any
+    last_error::Any
+end
+
+function _relay_shim(request::Ptr{UInt8}, request_len::Csize_t, response::Ptr{UInt8},
+                     response_cap::Csize_t, response_len::Ptr{Csize_t}, user::Ptr{Cvoid})::Cint
+    state = unsafe_pointer_to_objref(user)::_RelayState
+    try
+        bytes = request_len == 0 ? UInt8[] : copy(unsafe_wrap(Array, request, Int(request_len)))
+        reply = convert(Vector{UInt8}, state.exchange(bytes))
+        length(reply) > response_cap &&
+            error("the relay reply of $(length(reply)) bytes exceeds RELAY_MAX")
+        isempty(reply) || unsafe_copyto!(response, pointer(reply), length(reply))
+        unsafe_store!(response_len, Csize_t(length(reply)))
+        return OK
+    catch e
+        # Throwing through the C frames would skip the SDK's own cleanup: report a status.
+        state.last_error = e
+        return E_IO
+    end
+end
+
+"""
+    open_relayed(exchange, ctx)
+    open_relayed(ctx) do request ... end
+
+The server side of a relay: opens a dongle attached to another machine. Every
+message to it goes to `exchange(request::Vector{UInt8})`, which carries it to your
+application on the customer's machine (where [`relay`](@ref) hands it to the dongle)
+and returns the reply bytes. Use the result like a local dongle: `verify_genuine`,
+`session`, `authorize_write`, `write_record`. Check the serial `verify_genuine`
+reports against your own records before you write.
+
+An exception from the exchange fails the call with status `E_IO`;
+[`last_relay_error`](@ref) returns it.
+"""
+function open_relayed(exchange, ctx::Context)
+    state = _RelayState(exchange, nothing)
+    shim = @cfunction(_relay_shim, Cint,
+                      (Ptr{UInt8}, Csize_t, Ptr{UInt8}, Csize_t, Ptr{Csize_t}, Ptr{Cvoid}))
+    out = Ref{Ptr{Cvoid}}(C_NULL)
+    rc = GC.@preserve state ccall((:licd_open_relayed, LIB), Cint,
+                                  (Ptr{Cvoid}, Ptr{Cvoid}, Ptr{Cvoid}, Ref{Ptr{Cvoid}}),
+                                  _handle(ctx), shim, pointer_from_objref(state), out)
+    _check(ctx, rc, "licd_open_relayed")
+    return Dongle(out[], ctx, state)
+end
+
+"""For a dongle from [`open_relayed`](@ref): what the exchange last threw, or `nothing`."""
+last_relay_error(dongle::Dongle) = dongle.relay === nothing ? nothing : dongle.relay.last_error
 
 """
     open_dongle(ctx[, serial])
@@ -414,8 +474,30 @@ function Base.close(dongle::Dongle)
         handle = dongle.handle
         dongle.handle = C_NULL
         ccall((:licd_close, LIB), Cvoid, (Ptr{Cvoid},), handle)
+        # Only after the close: the native handle reaches the exchange until then.
+        dongle.relay = nothing
     end
     return nothing
+end
+
+"""
+    relay(dongle, request) -> Vector{UInt8}
+
+The client side of a relay: passes one request from your licence server to this
+dongle and returns the dongle's reply. A request that is not exactly one complete
+message is refused with `E_INVALID_ARG` before it reaches the dongle. This ends any
+session open on this dongle; open a new one once the server has finished.
+"""
+function relay(dongle::Dongle, request::AbstractVector{UInt8})
+    req = Vector{UInt8}(request)
+    response = zeros(UInt8, RELAY_MAX)
+    len = Ref{Csize_t}(0)
+    rc = ccall((:licd_relay_forward, LIB), Cint,
+               (Ptr{Cvoid}, Ptr{UInt8}, Csize_t, Ptr{UInt8}, Csize_t, Ref{Csize_t}),
+               _handle(dongle), isempty(req) ? C_NULL : req, length(req), response,
+               length(response), len)
+    _check(dongle.ctx, rc, "licd_relay_forward")
+    return response[1:Int(len[])]
 end
 
 function _handle(dongle::Dongle)

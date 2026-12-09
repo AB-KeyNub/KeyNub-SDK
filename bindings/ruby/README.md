@@ -73,6 +73,17 @@ data = session.read_record('license') do |done, total|
 end
 ```
 
+## Writing to a Dongle on Another Machine
+
+- `ctx.open_relayed { |request| ... }` (licence server) opens a dongle on a
+  customer's machine; the block carries each message there and returns the reply.
+  Use the result like a local dongle.
+- `dongle.relay(request)` (customer's machine) passes one request to the local
+  dongle and returns its reply. `KeyNubLicDongle::RELAY_MAX` is the largest
+  message, in bytes.
+
+`samples/ruby/remote_write.rb` runs both halves in one program.
+
 ## Shipping the native library
 
 The binding looks for the core library, in order:

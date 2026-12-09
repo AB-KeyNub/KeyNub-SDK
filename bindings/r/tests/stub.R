@@ -337,6 +337,47 @@ test_collector <- function() {
   check(TRUE, "finalizers ran without incident")
 }
 
+# The stand-in answers a request with every byte inverted, and a relayed dongle
+# sends one fixed request through its exchange per call.
+test_relay <- function() {
+  with_device(function(ctx, client) {
+    check(identical(licd_relay_max, 4416L), "licd_relay_max")
+    request <- as.raw(0:127)
+    check(identical(licd_relay(client, request), xor(request, as.raw(0xFF))), "relay inverts")
+    err <- expect_error(licd_relay(client, raw(100)), "licd_error", "a partial message")
+    check(err$status == licd_status_codes[["invalid_argument"]], "a partial message: invalid_argument")
+
+    server <- licd_open_relayed(ctx, function(r) licd_relay(client, r))
+    check(identical(licd_serial(server), SERIAL), "serial through the relay")
+    check(is.null(licd_last_relay_error(server)), "no relay error")
+    licd_close(server)
+
+    down <- licd_open_relayed(ctx, function(r) stop("link down"))
+    err <- expect_error(licd_serial(down), "licd_error", "an exchange that fails")
+    check(err$status == licd_status_codes[["io"]], "an exchange that fails: io")
+    check(identical(conditionMessage(licd_last_relay_error(down)), "link down"), "the error is kept")
+    licd_close(down)
+
+    slow <- licd_open_relayed(ctx, function(r) {
+      stop(structure(class = c("licd_timeout", "error", "condition"),
+                     list(message = "no reply", call = NULL)))
+    })
+    err <- expect_error(licd_serial(slow), "licd_error", "an exchange that times out")
+    check(err$status == licd_status_codes[["timeout"]], "an exchange that times out: timeout")
+    licd_close(slow)
+
+    wrong <- licd_open_relayed(ctx, function(r) r)
+    err <- expect_error(licd_serial(wrong), "licd_error", "an exchange with the wrong reply")
+    check(err$status == licd_status_codes[["protocol"]], "the wrong reply: protocol")
+    licd_close(wrong)
+
+    text <- licd_open_relayed(ctx, function(r) "not raw")
+    err <- expect_error(licd_serial(text), "licd_error", "an exchange returning text")
+    check(err$status == licd_status_codes[["io"]], "an exchange returning text: io")
+    licd_close(text)
+  })
+}
+
 run <- function() {
   test_status_codes()
   test_enumerate_and_open()
@@ -347,6 +388,7 @@ run <- function() {
   test_progress()
   test_closed_handles()
   test_collector()
+  test_relay()
   cat("KeyNubLicDongle: every call passed against the ABI stand-in\n")
 }
 

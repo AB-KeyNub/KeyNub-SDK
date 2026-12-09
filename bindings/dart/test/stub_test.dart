@@ -6,6 +6,7 @@
 // stand-in skips the build. Without any compiler the tests are skipped, and
 // the reason is printed.
 
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -287,6 +288,37 @@ void main() {
         expect(s.readRecord('big'), blob, reason: 'the dongle is usable afterwards');
       });
     });
+  });
+
+  // The stand-in answers a request with every byte inverted, and a relayed
+  // dongle sends one fixed request through its exchange per call.
+  test('relay', () {
+    expect(relayMax, 4416);
+    final ctx = Context();
+    final client = ctx.open();
+    final request = Uint8List.fromList(List.generate(128, (i) => i));
+    expect(client.relay(request), request.map((b) => b ^ 0xFF).toList());
+    expect(() => client.relay(Uint8List(100)), failsWith(Status.invalidArgument));
+
+    final server = ctx.openRelayed(client.relay);
+    expect(server.serial(), serial);
+    expect(server.lastRelayError, isNull);
+    server.close();
+
+    final down = ctx.openRelayed((_) => throw StateError('link down'));
+    expect(() => down.serial(), failsWith(Status.io));
+    expect(down.lastRelayError, isStateError);
+    down.close();
+
+    final slow = ctx.openRelayed((_) => throw TimeoutException('no reply'));
+    expect(() => slow.serial(), failsWith(Status.timeout));
+    slow.close();
+
+    final wrong = ctx.openRelayed((r) => r);
+    expect(() => wrong.serial(), failsWith(Status.protocolError));
+    wrong.close();
+    client.close();
+    ctx.close();
   });
 
   test('closed session and dongle are refused', () {

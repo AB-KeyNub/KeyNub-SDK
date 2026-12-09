@@ -33,6 +33,7 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <system_error>
 #include <vector>
 
 #include "licdongle.h"
@@ -165,6 +166,15 @@ using Bytes = std::vector<uint8_t>;
 /// from it cancels the transfer and is rethrown once the SDK has unwound.
 using ProgressCallback = std::function<bool(uint32_t done, uint32_t total)>;
 
+/// The largest relay request or reply, in bytes (LICD_RELAY_MAX).
+constexpr std::size_t RelayMax = LICD_RELAY_MAX;
+
+/// Carries one relay request to the application on the customer's machine and
+/// returns its reply (see Context::openRelayed). A std::system_error with
+/// std::errc::timed_out reports Status::Timeout, any other exception Status::Io;
+/// the exception itself is kept in Dongle::lastRelayError.
+using RelayExchange = std::function<Bytes(const Bytes &request)>;
+
 // ============================================================================
 // Internals
 // ============================================================================
@@ -213,11 +223,41 @@ inline void check(licd_ctx *ctx, int rc, const char *operation) {
     }
 }
 
+/// Carries a RelayExchange across the C callback boundary. The exception it
+/// throws is kept here and reported to the SDK as a status.
+struct RelayBridge {
+    RelayExchange exchange;
+    std::exception_ptr lastError;
+};
+
+inline int relayTrampoline(const uint8_t *request, size_t requestLen, uint8_t *response,
+                           size_t responseCap, size_t *responseLen, void *user) {
+    auto *bridge = static_cast<RelayBridge *>(user);
+    try {
+        Bytes reply = bridge->exchange(Bytes(request, request + requestLen));
+        if (reply.size() > responseCap) {
+            throw Error(Status::Io, "the relay reply is longer than RelayMax", std::string());
+        }
+        if (!reply.empty()) {
+            std::memcpy(response, reply.data(), reply.size());
+        }
+        *responseLen = reply.size();
+        return LICD_OK;
+    } catch (const std::system_error &e) {
+        bridge->lastError = std::current_exception();
+        return (e.code() == std::errc::timed_out) ? LICD_E_TIMEOUT : LICD_E_IO;
+    } catch (...) {
+        bridge->lastError = std::current_exception();
+        return LICD_E_IO;
+    }
+}
+
 /// Shared between a Dongle and any Session taken from it, so that a Session
 /// outliving its Dongle is merely inert rather than a use-after-free.
 struct DeviceState {
     licd_device *device = nullptr;
     licd_ctx *ctx = nullptr;
+    std::unique_ptr<RelayBridge> relay; ///< set for a dongle from Context::openRelayed
 
     DeviceState(licd_device *d, licd_ctx *c) : device(d), ctx(c) {}
     DeviceState(const DeviceState &) = delete;
@@ -572,6 +612,27 @@ public:
         return Session(state_);
     }
 
+    /// Client side of a relay: passes one request from your licence server to this
+    /// dongle and returns the dongle's reply. A request that is not exactly one
+    /// complete message is refused before it reaches the dongle. Ends any session
+    /// this dongle had open; open a new one once the server has finished.
+    Bytes relay(const Bytes &request) {
+        Bytes reply(RelayMax);
+        size_t len = 0;
+        detail::check(ctx(),
+                      licd_relay_forward(device(), request.data(), request.size(), reply.data(),
+                                         reply.size(), &len),
+                      "licd_relay_forward");
+        reply.resize(len);
+        return reply;
+    }
+
+    /// For a dongle from Context::openRelayed: the exception the exchange last
+    /// threw, or null.
+    std::exception_ptr lastRelayError() const noexcept {
+        return (state_ && state_->relay) ? state_->relay->lastError : std::exception_ptr();
+    }
+
     /// Takes ownership of a device opened through the C ABI directly, so this
     /// wrapper can be adopted incrementally in a codebase that already calls
     /// licd_open — and so that test harnesses can wrap a simulated device.
@@ -653,6 +714,26 @@ public:
         licd_device *dev = nullptr;
         detail::check(raw(), licd_open_path(raw(), path.c_str(), &dev), "licd_open_path");
         return Dongle(dev, raw());
+    }
+
+    /// Server side of a relay: opens a dongle attached to another machine. Every
+    /// message to it goes to `exchange`, which carries it to your application on
+    /// the customer's machine (where Dongle::relay hands it to the dongle) and
+    /// returns the reply. Use the result like a local dongle: verifyGenuine,
+    /// openSession, authorizeWrite, writeRecord. Check the serial verifyGenuine
+    /// reports against your own records before you write.
+    Dongle openRelayed(RelayExchange exchange) {
+        if (!exchange) {
+            throw Error(Status::InvalidArgument, "openRelayed needs an exchange", std::string());
+        }
+        std::unique_ptr<detail::RelayBridge> bridge(new detail::RelayBridge());
+        bridge->exchange = std::move(exchange);
+        licd_device *dev = nullptr;
+        detail::check(raw(), licd_open_relayed(raw(), detail::relayTrampoline, bridge.get(), &dev),
+                      "licd_open_relayed");
+        Dongle dongle(dev, raw());
+        dongle.state_->relay = std::move(bridge);
+        return dongle;
     }
 
     /// Overrides the CA root verifyGenuine checks against. Applications do not

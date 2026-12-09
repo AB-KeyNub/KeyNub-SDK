@@ -56,6 +56,9 @@ public object LicDongle {
     /** The environment variable that names the native library file. */
     public const val LIBRARY_ENVIRONMENT_VARIABLE: String = "KEYNUB_LICDONGLE_FLAT_LIBRARY"
 
+    /** The size of the largest relay request or reply, in bytes. */
+    public const val RELAY_MAX: Int = 4416
+
     internal const val SERIAL_SIZE = 15
     internal const val DATE_SIZE = 11
     internal const val PATH_SIZE = 512
@@ -305,6 +308,23 @@ public class Dongle internal constructor(handle: Int) : AutoCloseable {
 
     /** Opens a session, passes it to [block] and closes it on every exit path. Returns what [block] returns. */
     public inline fun <T> withSession(block: (Session) -> T): T = openSession().use(block)
+
+    /**
+     * Passes one request from your licence server to this dongle and returns the reply to send back; the server
+     * writes to the dongle this way while its write-auth key stays on the server. A request that is not one
+     * complete message throws with [Status.InvalidArgument]. This ends the session this dongle had open; open a
+     * new one afterwards.
+     */
+    public fun relay(request: ByteArray): ByteArray {
+        val h = handle()
+        val reply = ByteArray(LicDongle.RELAY_MAX)
+        val length = IntArray(1)
+        val rc = LicDongle.flat().relayForward(h, LicDongle.pointerOf(request), request.size, reply, LicDongle.RELAY_MAX, length)
+        // A refused request never reaches the dongle; anything else ends its session.
+        if (rc != Status.InvalidArgument.code) sessionOpen = false
+        LicDongle.check("licdf_relay_forward", h, rc)
+        return reply.copyOf(length[0])
+    }
 
     override fun close() {
         val h = handle

@@ -19,8 +19,11 @@ our constant DATE-SIZE   = 11;
 our constant PATH-SIZE   = 512;
 our constant ERROR-SIZE  = 256;
 our constant NAME-SIZE   = 256;
+#| The largest relay request or reply (LICDF_RELAY_MAX).
+our constant RELAY-MAX   = 4416;
 
-#| The C symbols of the flat API, in header order.
+#| The C symbols of the flat API, in header order, that a library must export
+#| to load. licdf_relay_forward is resolved on its first call instead.
 our constant SYMBOLS = <
     licdf_version licdf_device_count licdf_device_serial licdf_device_path
     licdf_open licdf_open_path licdf_close licdf_set_trust_root
@@ -74,6 +77,9 @@ our sub licdf_counter_increment(int32, int32, int32 is rw --> int32) is native(&
 our sub licdf_app_encrypt(int32, int32, Blob, int32, Blob, int32, CArray[int32] --> int32)
         is native(&library) { * }
 our sub licdf_app_decrypt(int32, Blob, int32, Blob, int32, CArray[int32] --> int32)
+        is native(&library) { * }
+
+our sub licdf_relay_forward(int32, Blob, int32, Blob, int32, CArray[int32] --> int32)
         is native(&library) { * }
 
 our sub licdf_strerror(int32, Blob, int32 --> int32) is native(&library) { * }

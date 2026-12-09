@@ -307,3 +307,47 @@
     Data that was tampered with fails with <code>msg.keynub.code</code>
     <code>KEYNUB_TAG_MISMATCH</code>.</p>
 </script>
+
+<!-- keynub-relay ------------------------------------------------------------------>
+<script type="text/javascript">
+  RED.nodes.registerType('keynub-relay', {
+    category: 'KeyNub',
+    color: '#F3B567',
+    defaults: {
+      name: { value: '' },
+      dongle: { value: '', type: 'keynub-dongle', required: true },
+    },
+    inputs: 1,
+    outputs: 1,
+    icon: 'font-awesome/fa-exchange',
+    label: function () { return this.name || 'keynub relay'; },
+  });
+</script>
+<script type="text/html" data-template-name="keynub-relay">
+  <div class="form-row">
+    <label for="node-input-dongle"><i class="fa fa-usb"></i> Dongle</label>
+    <input type="text" id="node-input-dongle">
+  </div>
+  <div class="form-row">
+    <label for="node-input-name"><i class="fa fa-tag"></i> Name</label>
+    <input type="text" id="node-input-name">
+  </div>
+</script>
+<script type="text/html" data-help-name="keynub-relay">
+  <p>Lets your licence server write to this dongle while the write key stays on the server.
+    Passes one request from the server to the dongle and outputs the dongle's reply; send the
+    reply back to the server. The server opens the dongle with <code>openRelayed</code> of
+    @keynub/licdongle and carries each request here, over HTTP for example.</p>
+  <h3>Inputs</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">buffer</span></dt>
+    <dd>The request, as the server sent it.</dd>
+  </dl>
+  <h3>Outputs</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">buffer</span></dt>
+    <dd>The dongle's reply.</dd>
+  </dl>
+  <p>The messages are encrypted between the server and the dongle. Relaying ends any session
+    open on the dongle; the other KeyNub nodes open a new one for each operation.</p>
+</script>

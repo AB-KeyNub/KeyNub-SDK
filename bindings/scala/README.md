@@ -1,8 +1,8 @@
 # KeyNub License Dongle — Scala Library
 
 ```scala
-// sbt:   libraryDependencies += "com.keynub" %% "keynub-licdongle-scala" % "1.1.1"
-// Mill:  mvn"com.keynub::keynub-licdongle-scala:1.1.1"
+// sbt:   libraryDependencies += "com.keynub" %% "keynub-licdongle-scala" % "1.2.0"
+// Mill:  mvn"com.keynub::keynub-licdongle-scala:1.2.0"
 import keynub.licdongle.*
 
 val secret = LicDongle.withDongle { dongle =>  // the first dongle, or withDongle(serial) { ... }
@@ -66,6 +66,10 @@ so the dongle is accessible without root.
   an accidentally empty name never wipes the dongle.
 - `read` and `write` take an optional `(done, total) => Boolean` that cancels
   the transfer by returning `false`.
+- Writing to a dongle on another machine: `LicDongle.openRelayed(exchange)` on
+  your licence server returns a `Dongle` whose messages `exchange`
+  (`Array[Byte] => Array[Byte]`) carries to the customer's machine, where
+  `dongle.relay(request)` passes each one to the local dongle.
 
 > Read [`docs/integration-security.md`](https://github.com/AB-KeyNub/KeyNub-SDK/blob/master/docs/integration-security.md)
 > before writing the check. `if !dongle.isGenuine then sys.exit(1)` is one

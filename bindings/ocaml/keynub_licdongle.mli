@@ -199,3 +199,15 @@ val app_encrypt : dongle -> scope -> string -> string
 
 (** Opens data sealed with {!app_encrypt}. Needs a session. *)
 val app_decrypt : dongle -> string -> string
+
+(** {1 Relay, client side} *)
+
+(** The size of the largest relay request or reply, in bytes: 4416. *)
+val relay_max : int
+
+(** Passes one request from your licence server to this dongle and gives the
+    reply to send back; the server writes to the dongle this way while its
+    write-auth key stays on the server. A request that is not one complete
+    message raises {!Error} with [Invalid_arg]. This ends the session the
+    dongle had open; open a new one afterwards. *)
+val relay : dongle -> string -> string

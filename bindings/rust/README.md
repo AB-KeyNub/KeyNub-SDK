@@ -47,6 +47,17 @@ A panic inside a progress callback is caught at the FFI boundary, the transfer i
 cancelled, and the panic is resumed once C is off the stack — unwinding through
 an `extern "C"` frame is undefined behaviour, so it cannot simply propagate.
 
+## Writing to a Dongle on Another Machine
+
+- `ctx.open_relayed(exchange)` (licence server) returns a `RelayedDongle`, used
+  like a `Dongle`; `exchange: FnMut(&[u8]) -> io::Result<Vec<u8>>` carries each
+  message to the customer's machine. An `io::ErrorKind::TimedOut` error reports
+  `Status::Timeout`, any other error `Status::Io`.
+- `dongle.relay(request)` (customer's machine) passes one request to the local
+  dongle and returns its reply. `RELAY_MAX` is the largest message, in bytes.
+
+`samples/rust/remote_write` runs both halves in one program.
+
 ## Building
 
 The native library is shipped as a prebuilt binary, so the crate

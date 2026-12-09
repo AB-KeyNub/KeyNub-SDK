@@ -7,7 +7,7 @@
 // prints guidance and exits 0.
 
 //> using scala 3.3
-//> using dep com.keynub::keynub-licdongle-scala:1.1.1
+//> using dep com.keynub::keynub-licdongle-scala:1.2.0
 
 import keynub.licdongle.*
 

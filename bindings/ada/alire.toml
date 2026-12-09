@@ -1,6 +1,6 @@
 name = "keynub_licdongle"
 description = "Client for the KeyNub USB license dongle"
-version = "1.1.1"
+version = "1.2.0"
 
 long-description = """
 Verifies that a KeyNub USB license dongle is genuine, reads and writes the

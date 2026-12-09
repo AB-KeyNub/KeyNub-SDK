@@ -87,6 +87,7 @@ typedef struct {
     void *ptr;       // licd_ctx* or licd_device*
     licd_ctx *ctx;   // owning context (== ptr for SLOT_CTX); for error detail
     uint64_t owner;  // SLOT_DEV: id of the owning context slot
+    mxArray *relay;  // SLOT_DEV from open_relayed: the exchange (persistent), else NULL
 } slot_t;
 
 static slot_t g_slots[LICD_MEX_MAX_HANDLES];
@@ -108,6 +109,11 @@ static slot_t *slot_find(uint64_t id, slot_kind kind) {
 }
 
 static void slot_release(slot_t *s) {
+    // Every caller has closed the device first, so the exchange is no longer called.
+    if (s->relay != NULL) {
+        mxDestroyArray(s->relay);
+        s->relay = NULL;
+    }
     s->kind = SLOT_FREE;
     s->id = 0;
     s->ptr = NULL;
@@ -547,6 +553,91 @@ static void cmd_open_path(int nlhs, mxArray *plhs[], int nrhs, const mxArray *pr
     finish_open(s, dev, plhs);
 }
 
+// ============================================================================
+// Relay
+// ============================================================================
+
+// Client side: one request from the licence server to the dongle, the reply back.
+static void cmd_relay(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
+    (void)nlhs; (void)nrhs;
+    slot_t *s = arg_dev_slot(prhs[1]);
+    size_t len = 0;
+    const uint8_t *request = arg_bytes(prhs[2], &len, "the request");
+    uint8_t *reply = (uint8_t *)mxMalloc(LICD_RELAY_MAX);
+    size_t got = 0;
+    int rc = licd_relay_forward((licd_device *)s->ptr, request, len, reply, LICD_RELAY_MAX, &got);
+    if (rc != LICD_OK) {
+        fail_status(s->ctx, rc, "licd_relay_forward");
+    }
+    plhs[0] = out_bytes(reply, got);
+}
+
+// Server side. The exchange is a MATLAB function handle kept, persistent, in the
+// dongle's slot; keynub.Context.openRelayed wraps the caller's function so that it
+// returns the reply as uint8, or int32 LICD_E_TIMEOUT / LICD_E_IO when it failed,
+// and never raises. A raised error is trapped here as well and reported as I/O,
+// rather than unwinding through the core.
+static int relay_trampoline(const uint8_t *request, size_t request_len, uint8_t *response,
+                            size_t response_cap, size_t *response_len, void *user) {
+    slot_t *s = (slot_t *)user;
+    if (s->relay == NULL) {
+        return LICD_E_IO;
+    }
+    mxArray *args[2];
+    mxArray *ret[1] = {NULL};
+    args[0] = s->relay;
+    args[1] = out_bytes(request, request_len);
+    mxArray *err = mexCallMATLABWithTrap(1, ret, 2, args, "feval");
+    mxDestroyArray(args[1]);
+    if (err != NULL) {
+        mxDestroyArray(err);
+        return LICD_E_IO;
+    }
+    int rc = LICD_E_IO;
+    if (ret[0] != NULL) {
+        if (mxIsUint8(ret[0]) && !mxIsComplex(ret[0]) &&
+            (size_t)mxGetNumberOfElements(ret[0]) <= response_cap) {
+            size_t n = (size_t)mxGetNumberOfElements(ret[0]);
+            if (n != 0) {
+                memcpy(response, mxGetData(ret[0]), n);
+            }
+            *response_len = n;
+            rc = LICD_OK;
+        } else if (mxIsNumeric(ret[0]) && mxGetNumberOfElements(ret[0]) == 1 &&
+                   mxGetScalar(ret[0]) == (double)LICD_E_TIMEOUT) {
+            rc = LICD_E_TIMEOUT;
+        }
+        mxDestroyArray(ret[0]);
+    }
+    return rc;
+}
+
+static void cmd_open_relayed(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
+    (void)nlhs; (void)nrhs;
+    slot_t *ctx_slot = arg_ctx_slot(prhs[1]);
+    if (!mxIsClass(prhs[2], "function_handle")) {
+        mexErrMsgIdAndTxt(BAD_ARG, "the exchange must be a function handle");
+    }
+    // The slot first, so the trampoline has a stable place to find the exchange.
+    uint64_t id = slot_add(SLOT_DEV, NULL, ctx_slot->ctx, ctx_slot->id);
+    if (id == 0) {
+        mexErrMsgIdAndTxt("KeyNub:licdongle:tooManyHandles",
+                          "more than %d open KeyNub handles; close some first",
+                          LICD_MEX_MAX_HANDLES);
+    }
+    slot_t *s = slot_find(id, SLOT_DEV);
+    s->relay = mxDuplicateArray(prhs[2]);
+    mexMakeArrayPersistent(s->relay);
+    licd_device *dev = NULL;
+    int rc = licd_open_relayed((licd_ctx *)ctx_slot->ptr, relay_trampoline, s, &dev);
+    if (rc != LICD_OK) {
+        slot_release(s);
+        fail_status(ctx_slot->ctx, rc, "licd_open_relayed");
+    }
+    s->ptr = dev;
+    plhs[0] = out_id(id);
+}
+
 static void cmd_close(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
     (void)nlhs; (void)plhs; (void)nrhs;
     slot_t *s = arg_dev_slot(prhs[1]);
@@ -850,6 +941,8 @@ static const command_t k_commands[] = {
     {"counter_increment", cmd_counter_increment, 3, 3},
     {"app_encrypt",       cmd_app_encrypt,       4, 4},
     {"app_decrypt",       cmd_app_decrypt,       3, 3},
+    {"relay",             cmd_relay,             3, 3},
+    {"open_relayed",      cmd_open_relayed,      3, 3},
 };
 
 #define LICD_MEX_COMMAND_COUNT ((int)(sizeof(k_commands) / sizeof(k_commands[0])))

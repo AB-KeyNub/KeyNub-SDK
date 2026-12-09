@@ -73,6 +73,7 @@ Public Const KEYNUB_SCOPE_DEVELOPER As Long = 1 ' any dongle you have issued
 
 '--- buffer sizes -------------------------------------------------------------
 Private Const SERIAL_SIZE As Long = 15
+Public Const LICDF_RELAY_MAX As Long = 4416   ' one relay request or reply, in bytes
 Private Const ERROR_SIZE As Long = 256
 Private Const NAME_SIZE As Long = 64
 
@@ -169,6 +170,10 @@ Private Declare PtrSafe Function licdf_app_encrypt Lib "keynub_licdongle_flat.dl
     ByRef outLen As Long) As Long
 Private Declare PtrSafe Function licdf_app_decrypt Lib "keynub_licdongle_flat.dll" ( _
     ByVal handle As Long, ByRef packed As Byte, ByVal packedLen As Long, _
+    ByRef outData As Byte, ByVal outCap As Long, ByRef outLen As Long) As Long
+
+Private Declare PtrSafe Function licdf_relay_forward Lib "keynub_licdongle_flat.dll" ( _
+    ByVal handle As Long, ByRef request As Byte, ByVal requestLen As Long, _
     ByRef outData As Byte, ByVal outCap As Long, ByRef outLen As Long) As Long
 
 Private Declare PtrSafe Function licdf_last_error Lib "keynub_licdongle_flat.dll" ( _
@@ -487,6 +492,26 @@ Public Function KeyNubAppDecrypt(ByVal handle As Long, packed() As Byte) As Byte
         KeyNubAppDecrypt = out
     Else
         KeyNubAppDecrypt = out
+    End If
+End Function
+
+' Relay, client side. Your licence server writes to this dongle through your
+' workbook: pass each request it sends to this function and send the reply back.
+' Your write-auth key stays on the server. This ends the session the handle had
+' open; open a new one once the server has finished.
+Public Function KeyNubRelayForward(ByVal handle As Long, request() As Byte) As Byte()
+    Dim src() As Byte
+    src = AsBuffer(request)
+    Dim out() As Byte
+    ReDim out(0 To LICDF_RELAY_MAX - 1)
+    Dim got As Long
+    Check licdf_relay_forward(handle, src(LBound(src)), ByteCount(request), out(0), _
+                              LICDF_RELAY_MAX, got), "licdf_relay_forward", handle
+    If got = 0 Then
+        KeyNubRelayForward = EmptyBytes()
+    Else
+        ReDim Preserve out(0 To got - 1)
+        KeyNubRelayForward = out
     End If
 End Function
 

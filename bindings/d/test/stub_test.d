@@ -140,6 +140,18 @@ int main()
     d.writeRecord("lic", bytes("new-key-writes"));
     check(d.readRecord("lic") == bytes("new-key-writes"), "write with the new key");
     d.sessionClose();
+
+    // Relay, client side: the stand-in answers with every byte inverted, so
+    // this pins what crosses the boundary in both directions.
+    check(relayMax == 4416, "relay size");
+    auto request = iota(128).map!(k => cast(ubyte) k).array;
+    auto inverted = iota(128).map!(k => cast(ubyte)(k ^ 0xFF)).array;
+    check(d.relay(request) == inverted, "relay reply bytes");
+    fails(Status.invalidArg, "relay request not whole reports", { d.relay(request[0 .. 100]); });
+    d.sessionOpen();
+    d.relay(request);
+    fails(Status.sessionExpired, "relay ends the session", { d.records(); });
+
     d.close();
     check(!d.isOpen, "closed");
     try

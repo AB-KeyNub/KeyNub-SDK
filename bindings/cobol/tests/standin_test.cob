@@ -55,6 +55,14 @@
        01  WS-MINOR                     PIC S9(9) COMP-5 VALUE 0.
        01  WS-PATCH                     PIC S9(9) COMP-5 VALUE 0.
        01  WS-WHAT                      PIC X(60) VALUE SPACES.
+       01  WS-I                         PIC S9(9) COMP-5 VALUE 0.
+       01  WS-RELAY-REQUEST             PIC X(128) VALUE SPACES.
+       01  WS-RELAY-EXPECT              PIC X(128) VALUE SPACES.
+       01  WS-RELAY-REPLY               PIC X(4416) VALUE SPACES.
+       01  WS-RELAY-LEN                 PIC S9(9) COMP-5 VALUE 128.
+       01  WS-RELAY-SHORT               PIC S9(9) COMP-5 VALUE 100.
+       01  WS-RELAY-CAP                 PIC S9(9) COMP-5
+                                        VALUE KEYNUB-RELAY-MAX.
        01  WS-OK                        PIC X VALUE "N".
 
        PROCEDURE DIVISION.
@@ -94,6 +102,7 @@
            PERFORM TEST-APP-CRYPTO
            PERFORM TEST-ROTATION
            PERFORM TEST-CLEANUP
+           PERFORM TEST-RELAY
 
            IF WS-FAILURES = 0
                DISPLAY "keynub_licdongle: every call passed against the ABI stand-in"
@@ -467,6 +476,80 @@
                MOVE "closing twice is refused" TO WS-WHAT
                PERFORM REPORT-FAILURE
            END-IF
+           EXIT SECTION.
+
+      *>--------------------------------------------------------------
+      *> Relay, client side: the stand-in answers with every byte
+      *> inverted, so this pins what crosses the boundary both ways.
+       TEST-RELAY SECTION.
+           IF WS-RELAY-CAP NOT = 4416
+               MOVE "relay size" TO WS-WHAT
+               PERFORM REPORT-FAILURE
+           END-IF
+           CALL "licdf_open" USING BY REFERENCE WS-EMPTY-NAME
+                RETURNING KN-HANDLE
+           IF KN-HANDLE NOT > 0
+               MOVE "open for relay" TO WS-WHAT
+               PERFORM REPORT-FAILURE
+               EXIT SECTION
+           END-IF
+           PERFORM VARYING WS-I FROM 1 BY 1 UNTIL WS-I > 128
+               MOVE FUNCTION CHAR (WS-I) TO WS-RELAY-REQUEST (WS-I:1)
+               MOVE FUNCTION CHAR (257 - WS-I) TO WS-RELAY-EXPECT (WS-I:1)
+           END-PERFORM
+
+           CALL "licdf_relay_forward" USING BY VALUE KN-HANDLE
+                                            BY REFERENCE WS-RELAY-REQUEST
+                                            BY VALUE WS-RELAY-LEN
+                                            BY REFERENCE WS-RELAY-REPLY
+                                            BY VALUE WS-RELAY-CAP
+                                            BY REFERENCE KN-LENGTH
+                RETURNING KN-STATUS
+           MOVE "licdf_relay_forward" TO WS-WHAT
+           PERFORM CHECK-OK
+           IF KN-LENGTH NOT = 128
+              OR WS-RELAY-REPLY (1:128) NOT = WS-RELAY-EXPECT
+               MOVE "relay reply bytes" TO WS-WHAT
+               PERFORM REPORT-FAILURE
+           END-IF
+
+           CALL "licdf_relay_forward" USING BY VALUE KN-HANDLE
+                                            BY REFERENCE WS-RELAY-REQUEST
+                                            BY VALUE WS-RELAY-SHORT
+                                            BY REFERENCE WS-RELAY-REPLY
+                                            BY VALUE WS-RELAY-CAP
+                                            BY REFERENCE KN-LENGTH
+                RETURNING KN-STATUS
+           IF KN-STATUS NOT = LICD-E-INVALID-ARG
+               MOVE "relay request not whole reports" TO WS-WHAT
+               PERFORM REPORT-FAILURE
+           END-IF
+
+           CALL "licdf_session_open" USING BY VALUE KN-HANDLE
+                RETURNING KN-STATUS
+           MOVE "licdf_session_open before relay" TO WS-WHAT
+           PERFORM CHECK-OK
+           CALL "licdf_relay_forward" USING BY VALUE KN-HANDLE
+                                            BY REFERENCE WS-RELAY-REQUEST
+                                            BY VALUE WS-RELAY-LEN
+                                            BY REFERENCE WS-RELAY-REPLY
+                                            BY VALUE WS-RELAY-CAP
+                                            BY REFERENCE KN-LENGTH
+                RETURNING KN-STATUS
+           MOVE "licdf_relay_forward in a session" TO WS-WHAT
+           PERFORM CHECK-OK
+           CALL "licdf_record_count" USING BY VALUE KN-HANDLE
+                                           BY REFERENCE KN-COUNT
+                RETURNING KN-STATUS
+           IF KN-STATUS NOT = LICD-E-SESSION-EXPIRED
+               MOVE "relay ends the session" TO WS-WHAT
+               PERFORM REPORT-FAILURE
+           END-IF
+
+           CALL "licdf_close" USING BY VALUE KN-HANDLE
+                RETURNING KN-STATUS
+           MOVE "licdf_close after relay" TO WS-WHAT
+           PERFORM CHECK-OK
            EXIT SECTION.
 
       *>--------------------------------------------------------------

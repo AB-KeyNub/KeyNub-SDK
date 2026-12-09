@@ -119,6 +119,16 @@ Ordered by how much they buy you:
    elevates a session to the write role and belongs only in your licence-issuing
    tool. A master key shipped to customers is the one mistake that compromises every
    dongle you have issued, not one seat.
+
+   To change a licence on a dongle at a customer's site, write it from your licence
+   server through the relay: `licd_open_relayed` on the server, `licd_relay_forward`
+   in your application. The server opens the encrypted session, authorises and
+   writes; your application carries messages between the two that it cannot read or
+   alter. Authenticate the customer before the server writes, and check the serial
+   `verify_genuine` reports against your records. Do not send the key to the
+   customer's machine in any form, encrypted ones included: the dongle that would
+   decrypt it is in the customer's hands. `samples/python/remote_write.py` runs both
+   halves over HTTP.
 8. **Rotate every dongle before you write to it or pass it on.** A dongle arrives
    holding KeyNub's factory write-auth key, and that key is **published** — it is
    in this SDK, at `keys/`, because every customer needs it to perform

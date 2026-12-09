@@ -9,7 +9,7 @@
 ;;     openssl ecparam -name prime256v1 -genkey -noout |
 ;;       openssl pkcs8 -topk8 -nocrypt -outform DER -out my-key.der
 ;;
-;;     clojure -Sdeps '{:deps {com.keynub/keynub-licdongle-clj {:mvn/version "1.1.1"}}}' \
+;;     clojure -Sdeps '{:deps {com.keynub/keynub-licdongle-clj {:mvn/version "1.2.0"}}}' \
 ;;       -M samples/clojure/rotate_write_key.clj keys/keynub-shipping-writeauth.key.der my-key.der
 ;;
 ;; Clojure 1.11 or later on Java 17 or later. Targets real hardware: with no
@@ -17,7 +17,7 @@
 ;;
 ;; The replacement key is worth what your licence-signing key is worth. It
 ;; cannot be recovered from the dongle, and a unit rotated to a key you have
-;; lost has to come back to be re-provisioned.
+;; lost can still be read, but never written to again.
 (require '[keynub.licdongle :as kn])
 (import '(java.nio.file Files Paths))
 

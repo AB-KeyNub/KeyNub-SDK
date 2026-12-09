@@ -48,6 +48,14 @@ static int keynub_record_write(licd_device *dev, const char *name, const void *d
     return licd_record_write(dev, name, data, len,
                              with_progress ? keynubProgressBridge : NULL, (void *)user);
 }
+
+// Declared here, defined in Go (see relay.go).
+extern int keynubRelayBridge(const uint8_t *request, size_t request_len, uint8_t *response,
+                             size_t response_cap, size_t *response_len, void *user);
+
+static int keynub_open_relayed(licd_ctx *ctx, uintptr_t user, licd_device **out_dev) {
+    return licd_open_relayed(ctx, keynubRelayBridge, (void *)user, out_dev);
+}
 */
 import "C"
 
@@ -247,8 +255,9 @@ type RecordInfo struct {
 
 // Dongle is an open connection to a dongle. Use it from one goroutine at a time.
 type Dongle struct {
-	ptr *C.licd_device
-	ctx *Context
+	ptr   *C.licd_device
+	ctx   *Context
+	relay *relayState // set for a dongle from Context.OpenRelayed
 }
 
 // Close releases the dongle. Safe to call more than once.
@@ -256,8 +265,57 @@ func (d *Dongle) Close() error {
 	if d != nil && d.ptr != nil {
 		C.licd_close(d.ptr)
 		d.ptr = nil
+		if d.relay != nil {
+			d.relay.handle.Delete() // the native handle no longer calls the exchange
+		}
 	}
 	return nil
+}
+
+// OpenRelayed is the server side of a relay: it opens a dongle attached to
+// another machine. Every message to it goes to exchange, which carries it to
+// your application on the customer's machine (where Dongle.Relay hands it to the
+// dongle) and returns the reply. Use the result like a local dongle:
+// VerifyGenuine, OpenSession, AuthorizeWrite, WriteRecord. Check the serial
+// VerifyGenuine reports against your own records before you write.
+func (c *Context) OpenRelayed(exchange RelayExchange) (*Dongle, error) {
+	if exchange == nil {
+		return nil, newError(int(StatusInvalidArgument), "licd_open_relayed", "exchange is nil")
+	}
+	state := &relayState{exchange: exchange}
+	state.handle = cgo.NewHandle(state)
+	var dev *C.licd_device
+	rc := C.keynub_open_relayed(c.ptr, C.uintptr_t(state.handle), &dev)
+	if err := c.check(rc, "licd_open_relayed"); err != nil {
+		state.handle.Delete()
+		return nil, err
+	}
+	return &Dongle{ptr: dev, ctx: c, relay: state}, nil
+}
+
+// Relay is the client side of a relay: it passes one request from your licence
+// server to this dongle and returns the dongle's reply. A request that is not
+// exactly one complete message is refused with StatusInvalidArgument before it
+// reaches the dongle. It ends any session open on this dongle; open a new one
+// once the server has finished.
+func (d *Dongle) Relay(request []byte) ([]byte, error) {
+	response := make([]byte, RelayMax)
+	var length C.size_t
+	rc := C.licd_relay_forward(d.ptr, (*C.uint8_t)(bytePtr(request)), C.size_t(len(request)),
+		(*C.uint8_t)(unsafe.Pointer(&response[0])), C.size_t(len(response)), &length)
+	if err := d.check(rc, "licd_relay_forward"); err != nil {
+		return nil, err
+	}
+	return response[:int(length)], nil
+}
+
+// LastRelayError is, for a dongle from Context.OpenRelayed, the error the
+// exchange last failed with, or nil.
+func (d *Dongle) LastRelayError() error {
+	if d == nil || d.relay == nil {
+		return nil
+	}
+	return d.relay.lastErr
 }
 
 // Raw exposes the underlying handle for mixing with direct cgo calls.

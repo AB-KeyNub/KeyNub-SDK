@@ -4,15 +4,15 @@ in verifying that this package's contents are trustworthy.
 
 KeyNub, the publisher of licd-tool, maintains this package. The executables
 in tools\x64 and tools\x86 are the Authenticode-signed builds published in
-the KeyNub SDK repository under the tag licd-tool-v1.1.1:
+the KeyNub SDK repository under the tag licd-tool-v1.2.0:
 
-  x64: https://github.com/AB-KeyNub/KeyNub-SDK/raw/licd-tool-v1.1.1/natives/win-x64/licd-tool.exe
-  x86: https://github.com/AB-KeyNub/KeyNub-SDK/raw/licd-tool-v1.1.1/natives/win-x86/licd-tool.exe
+  x64: https://github.com/AB-KeyNub/KeyNub-SDK/raw/licd-tool-v1.2.0/natives/win-x64/licd-tool.exe
+  x86: https://github.com/AB-KeyNub/KeyNub-SDK/raw/licd-tool-v1.2.0/natives/win-x86/licd-tool.exe
 
 Download them and compare their SHA-256 checksums with these:
 
-  tools\x64\licd-tool.exe  517EBF48695D19BC890B54DF8FA02B69E8400B955E53C2708DCBAFF6E076A81E
-  tools\x86\licd-tool.exe  8BA2F409B479816A48A593A763E8C9D8B336291A829802D96E454AB017C13633
+  tools\x64\licd-tool.exe  B71FA114A11310AF6E6B9DFE66E74B2260D1AEDB26A5C09AA8FE7CA8B1796A77
+  tools\x86\licd-tool.exe  21F7FDF31D4E49F9FD0F8924395781DA0E456FBDF430802B3B37C9CBA7E028A3
 
 PowerShell: Get-FileHash -Algorithm SHA256 <file>
 The signature: Get-AuthenticodeSignature <file>

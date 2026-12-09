@@ -22,7 +22,7 @@
 
 const koffi = require('koffi');
 const native = require('./lib/native');
-const { fn, LicdInfo, LicdGenuineResult, ProgressCb, LogCb } = native;
+const { fn, LicdInfo, LicdGenuineResult, ProgressCb, LogCb, RelayCb, RELAY_MAX } = native;
 const errors = require('./lib/errors');
 const { Status, check, fail } = errors;
 
@@ -199,6 +199,63 @@ class Context {
     return new Dongle(this, out[0]);
   }
 
+  /**
+   * The server side of a relay: opens a dongle attached to another machine. Every
+   * message to it goes to `exchange(request) -> reply` (Buffers), which carries it
+   * to your application on the customer's machine (where `dongle.relay` hands it
+   * to the dongle) and returns the reply. Calls are synchronous, so the exchange
+   * returns the reply rather than a promise. Use the result like a local dongle:
+   * verifyGenuine, openSession, authorizeWrite, writeRecord. Check the serial
+   * verifyGenuine reports against your own records before you write.
+   *
+   * An error the exchange throws with code ETIMEDOUT or name TimeoutError fails the
+   * call with KEYNUB_TIMEOUT, any other with KEYNUB_IO; `dongle.lastRelayError`
+   * holds the error itself.
+   */
+  openRelayed(exchange) {
+    if (typeof exchange !== 'function') {
+      throw new TypeError('exchange must be a function (request) => reply');
+    }
+    if (!fn.openRelayed) {
+      fail(Status.NOT_IMPLEMENTED, 'licd_open_relayed: the native library is older than the relay');
+    }
+    const state = { dongle: null };
+    const registered = koffi.register((reqPtr, reqLen, rspPtr, rspCap, rspLenPtr) => {
+      try {
+        const request = Buffer.from(
+          koffi.decode(reqPtr, koffi.array('uint8_t', Number(reqLen), 'Typed'))
+        );
+        const reply = toBuffer(exchange(request), 'the relay reply');
+        if (reply.length > Number(rspCap)) {
+          throw new RangeError(`the relay reply of ${reply.length} bytes exceeds RELAY_MAX`);
+        }
+        if (reply.length > 0) {
+          koffi.encode(rspPtr, koffi.array('uint8_t', reply.length, 'Typed'), reply);
+        }
+        koffi.encode(rspLenPtr, 'size_t', reply.length);
+        return Status.OK;
+      } catch (err) {
+        // Throwing through C would skip the SDK's own cleanup: report a status.
+        if (state.dongle) {
+          state.dongle.lastRelayError = err;
+        }
+        const timeout = err && (err.code === 'ETIMEDOUT' || err.name === 'TimeoutError');
+        return timeout ? Status.TIMEOUT : Status.IO;
+      }
+    }, koffi.pointer(RelayCb));
+    const out = [null];
+    try {
+      check(fn.openRelayed(this.handle, registered, null, out), this._handle, 'licd_open_relayed');
+    } catch (err) {
+      koffi.unregister(registered);
+      throw err;
+    }
+    const dongle = new Dongle(this, out[0]);
+    dongle._relayCb = registered;
+    state.dongle = dongle;
+    return dongle;
+  }
+
   get lastErrorDetail() {
     return fn.errorDetail(this.handle) || '';
   }
@@ -208,6 +265,9 @@ class Dongle {
   constructor(context, handle) {
     this._context = context;
     this._handle = handle;
+    this._relayCb = null; // set for a dongle from Context.openRelayed
+    /** For a dongle from Context.openRelayed: the error the exchange last threw. */
+    this.lastRelayError = null;
   }
 
   get closed() {
@@ -219,6 +279,11 @@ class Dongle {
       const handle = this._handle;
       this._handle = null;
       fn.close(handle);
+      if (this._relayCb) {
+        // Only after the close: the native handle calls it until then.
+        koffi.unregister(this._relayCb);
+        this._relayCb = null;
+      }
     }
   }
 
@@ -288,6 +353,28 @@ class Dongle {
   openSession() {
     check(fn.sessionOpen(this.handle), this._ctx, 'licd_session_open');
     return new Session(this);
+  }
+
+  /**
+   * The client side of a relay: passes one request from your licence server to
+   * this dongle and returns the dongle's reply (a Buffer). A request that is not
+   * exactly one complete message is refused before it reaches the dongle. This
+   * ends any session open on this dongle; open a new one once the server has
+   * finished.
+   */
+  relay(request) {
+    if (!fn.relayForward) {
+      fail(Status.NOT_IMPLEMENTED, 'licd_relay_forward: the native library is older than the relay');
+    }
+    const buf = toBuffer(request, 'the request');
+    const response = Buffer.alloc(RELAY_MAX);
+    const len = [0];
+    check(
+      fn.relayForward(this.handle, buf, buf.length, response, response.length, len),
+      this._ctx,
+      'licd_relay_forward'
+    );
+    return Buffer.from(response.subarray(0, Number(len[0])));
   }
 }
 
@@ -461,6 +548,7 @@ class Session {
 }
 
 module.exports = {
+  RELAY_MAX,
   Context,
   Dongle,
   Session,

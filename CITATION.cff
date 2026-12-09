@@ -10,8 +10,8 @@ authors:
 repository-code: https://github.com/AB-KeyNub/KeyNub-SDK
 url: https://www.keynub.com/developers/
 license: Apache-2.0
-version: 1.1.1
-date-released: '2026-09-12'
+version: 1.2.0
+date-released: '2026-12-08'
 keywords:
   - license dongle
   - software licensing

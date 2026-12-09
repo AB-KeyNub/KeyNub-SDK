@@ -78,6 +78,7 @@ extern "C" {
 #define LICDF_SERIAL_SIZE 15 // LICD_SERIAL_HEX_LEN + 1
 #define LICDF_DATE_SIZE 11   // "YYYY-MM-DD" + NUL
 #define LICDF_PATH_SIZE 512
+#define LICDF_RELAY_MAX 4416 // LICD_RELAY_MAX: one relay request or reply
 #define LICDF_ERROR_SIZE 256
 
 // --- version ---------------------------------------------------------------
@@ -167,6 +168,18 @@ LICDF_API int32_t licdf_app_encrypt(int32_t handle, int32_t scope, const uint8_t
                                     int32_t *out_len);
 LICDF_API int32_t licdf_app_decrypt(int32_t handle, const uint8_t *packed, int32_t packed_len,
                                     uint8_t *out, int32_t out_cap, int32_t *out_len);
+
+// --- relay, client side ---------------------------------------------------
+// Your licence server writes to this dongle through your application: it opens
+// the dongle with licd_open_relayed (core API) and sends each request here. Pass
+// the request to this call and send the reply back. `out` must hold
+// LICDF_RELAY_MAX bytes; a smaller buffer returns LICD_E_RANGE with *out_len set
+// to LICDF_RELAY_MAX, before anything is sent. A request that is not one complete
+// message returns LICD_E_INVALID_ARG. The dongle holds one session at a time, so
+// this ends the session this handle had open; open a new one afterwards.
+LICDF_API int32_t licdf_relay_forward(int32_t handle, const uint8_t *request,
+                                      int32_t request_len, uint8_t *out, int32_t out_cap,
+                                      int32_t *out_len);
 
 // --- errors ----------------------------------------------------------------
 // Human-readable text for a status code; needs no handle.

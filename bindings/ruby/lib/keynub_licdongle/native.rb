@@ -160,12 +160,32 @@ module KeyNubLicDongle
       licd_error_detail: [VOIDP, [VOIDP]]
     }.freeze
 
+    # Calls a library older than them may lack. They are bound when present, so
+    # that such a library still loads; see .available?.
+    OPTIONAL_SIGNATURES = {
+      licd_open_relayed: [INT, [VOIDP, VOIDP, VOIDP, VOIDP]],
+      licd_relay_forward: [INT, [VOIDP, VOIDP, SIZE_T, VOIDP, SIZE_T, VOIDP]]
+    }.freeze
+
     BOUND = SIGNATURES.each_with_object({}) do |(name, (ret, args)), acc|
       acc[name] = Fiddle::Function.new(LIB[name.to_s], args, ret, name: name.to_s)
-    end.freeze
+    end.merge(
+      OPTIONAL_SIGNATURES.each_with_object({}) do |(name, (ret, args)), acc|
+        acc[name] = Fiddle::Function.new(LIB[name.to_s], args, ret, name: name.to_s)
+      rescue Fiddle::DLError
+        next
+      end
+    ).freeze
+
+    # The largest relay request or reply, in bytes (LICD_RELAY_MAX).
+    RELAY_MAX = 4416
 
     def self.call(name, *args)
       BOUND.fetch(name).call(*args)
+    end
+
+    def self.available?(name)
+      BOUND.key?(name)
     end
 
     # --- marshalling helpers ------------------------------------------------

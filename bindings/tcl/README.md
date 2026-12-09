@@ -68,6 +68,9 @@ so the dongle is accessible without root.
   name must not wipe the dongle.
 - Records are transferred in one call; the flat API has no progress
   reporting.
+- `keynub::licdongle relay $d $request` passes one request from your licence
+  server to the dongle and returns the reply (at most `RELAY_MAX`, 4416
+  bytes). It ends the session the handle had open.
 
 > Read [`docs/integration-security.md`](https://github.com/AB-KeyNub/KeyNub-SDK/blob/master/docs/integration-security.md)
 > before writing the check. `if {![keynub::licdongle is_genuine $d]} exit` is

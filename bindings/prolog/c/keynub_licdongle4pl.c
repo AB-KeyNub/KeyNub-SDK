@@ -81,6 +81,14 @@ static flat_api api;
 static volatile int api_loaded = 0;
 static char *loaded_path = NULL;
 
+/* licdf_relay_forward, or NULL when the library does not export it; such a
+ * library still loads. */
+static int32_t (*relay_forward)(int32_t, const uint8_t *, int32_t, uint8_t *, int32_t,
+                                int32_t *) = NULL;
+
+/* LICDF_RELAY_MAX: the largest relay request or reply. */
+#define RELAY_MAX 4416
+
 #define ENTRY(name) { "licdf_" #name, offsetof(flat_api, name) }
 
 static const struct {
@@ -377,6 +385,8 @@ static foreign_t pl_load_library(term_t os_path, term_t path, term_t result) {
     }
     strcpy(copy, shown);
     api = table;
+    void *relay = find_symbol(library, "licdf_relay_forward");
+    memcpy(&relay_forward, &relay, sizeof(relay));
     loaded_path = copy;
     api_loaded = 1;
     return PL_unify_atom_chars(result, "true");
@@ -775,6 +785,30 @@ static foreign_t pl_app_decrypt(term_t d, term_t packed, term_t rc, term_t out) 
     return unify_sized_result(rc, out, status, data, length);
 }
 
+/* ---- predicates: relay, client side --------------------------------------- */
+
+/* licd_relay_forward(+Dongle, +Request, -Rc, -Reply): passes one request from
+ * the licence server to the dongle; Reply is the dongle's answer. */
+static foreign_t pl_relay_forward(term_t d, term_t request, term_t rc, term_t out) {
+    int32_t h = 0;
+    const uint8_t *input = NULL;
+    int32_t input_length = 0;
+    if (!get_dongle(d, &h) || !get_bytes(request, &input, &input_length)) {
+        return FALSE;
+    }
+    REQUIRE_LIBRARY();
+    if (relay_forward == NULL) {
+        return raise_library_error("the KeyNub library does not export licdf_relay_forward");
+    }
+    uint8_t *reply = malloc(RELAY_MAX);
+    if (reply == NULL) {
+        return PL_resource_error("memory");
+    }
+    int32_t length = 0;
+    int32_t status = relay_forward(h, input, input_length, reply, RELAY_MAX, &length);
+    return unify_sized_result(rc, out, status, reply, length);
+}
+
 /* ---- registration --------------------------------------------------------- */
 
 #if !defined(_WIN32) && defined(__GNUC__)
@@ -813,4 +847,5 @@ install_t install_keynub_licdongle4pl(void) {
     PL_register_foreign("licd_counter_increment", 4, pl_counter_increment, 0);
     PL_register_foreign("licd_app_encrypt", 5, pl_app_encrypt, 0);
     PL_register_foreign("licd_app_decrypt", 4, pl_app_decrypt, 0);
+    PL_register_foreign("licd_relay_forward", 4, pl_relay_forward, 0);
 }

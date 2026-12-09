@@ -1,5 +1,6 @@
 with Ada.Exceptions;
 with Ada.Unchecked_Conversion;
+with Ada.Unchecked_Deallocation;
 with Interfaces.C.Strings;
 
 with KeyNub_LicDongle.Thin;
@@ -278,11 +279,17 @@ package body KeyNub_LicDongle is
       Register (Context (Ctx), D, Dev);
    end Open_Path;
 
+   procedure Free_State is new Ada.Unchecked_Deallocation (Relay_State, Relay_State_Access);
+
    procedure Close (D : in out Dongle) is
    begin
       if D.Handle /= System.Null_Address then
          Thin.Get.Close (D.Handle);
          D.Handle := System.Null_Address;
+      end if;
+      --  Only after the close: the native handle calls the exchange until then.
+      if D.Relay /= null then
+         Free_State (D.Relay);
       end if;
       if D.Owner /= null then
          for I in D.Owner.Dongles'Range loop
@@ -603,5 +610,112 @@ package body KeyNub_LicDongle is
          API.Free_Buffer (Out_Buf);
       end return;
    end App_Decrypt;
+
+   -----------------------------------------------------------------------------
+   --  Relay
+   -----------------------------------------------------------------------------
+
+   --  The one C-convention shim: the exchange travels through the C `user`
+   --  pointer as the address of the dongle's Relay_State. An exception raised
+   --  by the exchange is recorded and reported as a status, never propagated
+   --  through the C frames.
+   function Relay_Shim
+     (Request      : System.Address;
+      Request_Len  : size_t;
+      Response     : System.Address;
+      Response_Cap : size_t;
+      Response_Len : access size_t;
+      User         : System.Address) return int
+     with Convention => C;
+
+   function Relay_Shim
+     (Request      : System.Address;
+      Request_Len  : size_t;
+      Response     : System.Address;
+      Response_Cap : size_t;
+      Response_Len : access size_t;
+      User         : System.Address) return int
+   is
+      function To_State is new Ada.Unchecked_Conversion (System.Address, Relay_State_Access);
+      State : constant Relay_State_Access := To_State (User);
+   begin
+      if State = null or else State.Exchange = null then
+         return int (Codes (IO_Error));
+      end if;
+      declare
+         Reply : constant Bytes := State.Exchange (Copy_Bytes (Request, Natural (Request_Len)));
+      begin
+         if Reply'Length > Natural (Response_Cap) then
+            State.Last_Error := To_Unbounded_String
+              ("the relay reply of" & Natural'Image (Reply'Length) & " bytes exceeds Relay_Max");
+            return int (Codes (IO_Error));
+         end if;
+         if Reply'Length > 0 then
+            declare
+               subtype Target is Bytes (1 .. Reply'Length);
+               Out_Buf : Target with Import, Address => Response;
+            begin
+               Out_Buf := Reply;
+            end;
+         end if;
+         Response_Len.all := size_t (Reply'Length);
+         return int (Codes (OK));
+      end;
+   exception
+      when E : Relay_Timeout =>
+         State.Last_Error := To_Unbounded_String (Ada.Exceptions.Exception_Information (E));
+         return int (Codes (Timeout));
+      when E : others =>
+         State.Last_Error := To_Unbounded_String (Ada.Exceptions.Exception_Information (E));
+         return int (Codes (IO_Error));
+   end Relay_Shim;
+
+   procedure Open_Relayed
+     (Ctx : aliased in out Context'Class; D : in out Dongle; Exchange : Relay_Exchange)
+   is
+      API : constant access constant Thin.API := Thin.Get;
+      H : constant System.Address := Require (Context (Ctx));
+      Dev : aliased System.Address := System.Null_Address;
+      State : Relay_State_Access;
+      function To_Address is new Ada.Unchecked_Conversion (Relay_State_Access, System.Address);
+      use type Thin.Open_Relayed_Fn;
+      Code : int;
+   begin
+      if Exchange = null then
+         Fail (int (Codes (Invalid_Argument)), "licd_open_relayed", "the exchange is null");
+      end if;
+      if API.Open_Relayed = null then
+         Fail (int (Codes (Not_Implemented)), "licd_open_relayed",
+               "the native library is older than the relay");
+      end if;
+      State := new Relay_State'(Exchange => Exchange, Last_Error => Null_Unbounded_String);
+      Code := API.Open_Relayed (H, Relay_Shim'Access, To_Address (State), Dev'Access);
+      if Code /= 0 then
+         Free_State (State);
+         Check (Code, "licd_open_relayed", H);
+      end if;
+      Register (Context (Ctx), D, Dev);
+      D.Relay := State;
+   end Open_Relayed;
+
+   function Relay (D : Dongle; Request : Bytes) return Bytes is
+      API : constant access constant Thin.API := Thin.Get;
+      Dev : constant System.Address := Require (D);
+      Reply : aliased Bytes (1 .. Relay_Max);
+      Length : aliased size_t := 0;
+      use type Thin.Relay_Forward_Fn;
+   begin
+      if API.Relay_Forward = null then
+         Fail (int (Codes (Not_Implemented)), "licd_relay_forward",
+               "the native library is older than the relay");
+      end if;
+      Check (API.Relay_Forward (Dev, Address_Of (Request), Request'Length, Reply (1)'Address,
+                                Relay_Max, Length'Access),
+             "licd_relay_forward", Ctx_Of (D));
+      return Reply (1 .. Ada.Streams.Stream_Element_Offset (Length));
+   end Relay;
+
+   function Last_Relay_Error (D : Dongle) return String is
+     (if D.Relay = null then "" else To_String (D.Relay.Last_Error));
 
 end KeyNub_LicDongle;

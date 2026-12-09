@@ -1,6 +1,6 @@
 @{
     RootModule           = 'KeyNub.LicenseDongle.psm1'
-    ModuleVersion        = '1.1.1'
+    ModuleVersion        = '1.2.0'
     CompatiblePSEditions = @('Desktop', 'Core')
     GUID                 = '76684519-c72d-4b13-b403-d65eb8c4c49e'
     Author               = 'KeyNub'
@@ -16,6 +16,7 @@
         'Get-KeyNubDongle'
         'Connect-KeyNubDongle'
         'Disconnect-KeyNubDongle'
+        'Invoke-KeyNubRelay'
         'Get-KeyNubDongleInfo'
         'Test-KeyNubDongle'
         'Confirm-KeyNubDongle'

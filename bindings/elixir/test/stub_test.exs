@@ -102,6 +102,17 @@ defmodule KeyNub.LicDongle.StubTest do
     :ok = LD.write_record!(d, "lic", "new-key-writes")
     assert LD.read_record!(d, "lic") == "new-key-writes"
     :ok = LD.session_close!(d)
+
+    # Relay, client side: the stand-in answers with every byte inverted, so
+    # this pins what crosses the boundary in both directions.
+    assert LD.relay_max() == 4416
+    request = :binary.list_to_bin(Enum.to_list(0..127))
+    assert LD.relay!(d, request) == for(<<b <- request>>, into: <<>>, do: <<bxor(b, 0xFF)>>)
+    fails(:invalid_arg, LD.relay(d, binary_part(request, 0, 100)))
+    :ok = LD.session_open!(d)
+    _ = LD.relay!(d, request)
+    fails(:session_expired, LD.records(d))
+
     :ok = LD.close!(d)
     assert match?({:error, %Error{}}, LD.serial(d))
 

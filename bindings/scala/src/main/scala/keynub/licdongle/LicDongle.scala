@@ -121,7 +121,7 @@ object LicDongle:
     ensureLibrary()
     licd(new j.LicenseDongleContext())
 
-  /** The version of the native library, which is the SDK version it was built from, such as "1.1.1". */
+  /** The version of the native library, which is the SDK version it was built from, such as "1.2.0". */
   def libraryVersion: String =
     ensureLibrary()
     licd(j.LicenseDongleContext.libraryVersion())
@@ -153,6 +153,22 @@ object LicDongle:
   def openPath(path: String): Dongle =
     require(path != null && path.nonEmpty, "the path must be a non-empty string")
     Dongle(licd(context.openPath(path)))
+
+  /** The largest relay request or reply, in bytes. */
+  val RelayMax: Int = 4416
+
+  /** The server side of a relay: opens a dongle attached to another machine. Every message to it goes to exchange,
+    * which carries it to your application on the customer's machine (where [[Dongle.relay]] hands it to the
+    * dongle) and returns the reply. Use the result like a local dongle: verifyGenuine, openSession, authorizeWrite,
+    * write. Check the serial verifyGenuine reports against your own records before you write.
+    *
+    * A java.util.concurrent.TimeoutException or java.net.SocketTimeoutException from exchange fails the call with
+    * [[Status.Timeout]], any other exception with [[Status.Io]]; the exception itself is kept in
+    * [[Dongle.lastRelayError]].
+    */
+  def openRelayed(exchange: Array[Byte] => Array[Byte]): Dongle =
+    require(exchange != null, "exchange must not be null")
+    Dongle(licd(context.openRelayed((request: Array[Byte]) => exchange(request))))
 
   /** Opens the first dongle, passes it to f and closes it on every exit path. Returns what f returns. */
   def withDongle[A](f: Dongle => A): A = using(open())(f)
@@ -214,6 +230,16 @@ final class Dongle private[licdongle] (val underlying: j.Dongle) extends AutoClo
 
   /** Opens a session, passes it to f and closes it on every exit path. Returns what f returns. */
   def withSession[A](f: Session => A): A = LicDongle.using(openSession())(f)
+
+  /** The client side of a relay: passes one request from your licence server to this dongle and returns the
+    * dongle's reply. A request that is not exactly one complete message is refused with [[Status.InvalidArgument]]
+    * before it reaches the dongle. This ends any session open on this dongle; open a new one once the server has
+    * finished.
+    */
+  def relay(request: Array[Byte]): Array[Byte] = licd(underlying.relay(LicDongle.bytes(request, "the request")))
+
+  /** For a dongle from [[LicDongle.openRelayed]]: the exception the exchange last threw. */
+  def lastRelayError: Option[Throwable] = Option(underlying.lastRelayError())
 
   override def close(): Unit = underlying.close()
 

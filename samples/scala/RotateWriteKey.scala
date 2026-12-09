@@ -16,10 +16,10 @@
 //
 // The replacement key is worth what your licence-signing key is worth. It
 // cannot be recovered from the dongle, and a unit rotated to a key you have
-// lost has to come back to be re-provisioned.
+// lost can still be read, but never written to again.
 
 //> using scala 3.3
-//> using dep com.keynub::keynub-licdongle-scala:1.1.1
+//> using dep com.keynub::keynub-licdongle-scala:1.2.0
 
 import keynub.licdongle.*
 

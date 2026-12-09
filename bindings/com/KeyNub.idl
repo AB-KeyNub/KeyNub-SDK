@@ -256,6 +256,25 @@ interface IDongle : IDispatch
 
 }
 
+// IDongle stays exactly as published, so programs compiled against it keep
+// working; what came later is added here, and this is the coclass default.
+[
+    object,
+    uuid(2DFE2EB5-5148-4012-9FD7-74745408C9BA),
+    dual,
+    oleautomation,
+    pointer_default(unique),
+    helpstring("A KeyNub license dongle: IDongle plus the client side of a relay.")
+]
+interface IDongle2 : IDongle
+{
+    [id(35), helpstring("Client side of a relay: passes one request from your licence "
+        "server to this dongle and returns the dongle's reply. Your write-auth key stays "
+        "on the server. Ends the session this object had open.")]
+    HRESULT RelayForward([in] SAFEARRAY(unsigned char) request,
+                         [out, retval] SAFEARRAY(unsigned char)* value);
+}
+
 [
     uuid(2C529A65-017E-422C-A515-BD9FEB0AA6EB),
     version(1.0),
@@ -266,6 +285,7 @@ library KeyNubLib
     importlib("stdole2.tlb");
 
     interface IDongle;
+    interface IDongle2;
 
     // The enums are pulled in explicitly; nothing in the interface signatures
     // references KeyNubFlag or KeyNubStatus by type, so MIDL would otherwise leave
@@ -280,6 +300,7 @@ library KeyNubLib
     ]
     coclass Dongle
     {
-        [default] interface IDongle;
+        [default] interface IDongle2;
+        interface IDongle;
     };
 };

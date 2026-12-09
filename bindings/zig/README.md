@@ -33,7 +33,7 @@ as the module `keynub_licdongle`, compiled against the real header, and links
 the prebuilt native library for your target from `natives/`.
 
 ```
-zig fetch --save git+https://github.com/AB-KeyNub/KeyNub-SDK#v1.1.1
+zig fetch --save git+https://github.com/AB-KeyNub/KeyNub-SDK#v1.2.0
 ```
 
 ```zig
@@ -82,6 +82,11 @@ of the binding. It needs no C compiler besides Zig.
   `Error.Cancelled`.
 - `Context.adopt` takes ownership of a device opened through the C ABI directly,
   so this can be introduced into existing code a call at a time.
+- Writing to a dongle on another machine: `ctx.openRelayed(&exchange)` on your
+  licence server returns a `Dongle` whose messages the `RelayExchange` (a context
+  pointer and a function writing the reply into a buffer) carries to the
+  customer's machine, where `dongle.relay(request, &reply)` passes each one to
+  the local dongle. `RELAY_MAX` is the largest message, in bytes.
 
 > Read [`../../docs/integration-security.md`](../../docs/integration-security.md)
 > before writing the check. `if (dongle.isGenuine())` compiles to a conditional

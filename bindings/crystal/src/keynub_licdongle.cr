@@ -5,7 +5,7 @@
 require "./keynub_licdongle/library"
 
 module KeyNub::LicDongle
-  VERSION = "1.1.1"
+  VERSION = "1.2.0"
 
   # The SDK's status codes (`licd_status`).
   enum Status
@@ -381,6 +381,24 @@ module KeyNub::LicDongle
       read_bytes("licdf_app_decrypt") do |data, capacity, out_length|
         a.app_decrypt.call(@handle, LicDongle.pointer_of(packed), length, data, capacity, out_length)
       end
+    end
+
+    # Passes one request from your licence server to this dongle and returns
+    # the reply to send back; the server writes to the dongle this way while
+    # its write-auth key stays on the server. A request that is not one
+    # complete message raises `Status::InvalidArg`. This ends the session this
+    # dongle had open; open a new one afterwards.
+    def relay(request : Bytes) : Bytes
+      forward = api.relay_forward
+      unless forward
+        raise LibraryError.new("the KeyNub library #{LicDongle.loaded_library_path} does not export licdf_relay_forward")
+      end
+      reply = Bytes.new(RELAY_MAX)
+      length = 0
+      check("licdf_relay_forward",
+        forward.call(@handle, LicDongle.pointer_of(request), LicDongle.length_of(request),
+          reply.to_unsafe, RELAY_MAX, pointerof(length)))
+      reply[0, length].dup
     end
 
     # Diagnostic detail for the most recent failure on this dongle; may be empty.

@@ -47,6 +47,11 @@ it, and the test exercises every call of the binding against it.
 - `ctx.adopt(handle)` takes ownership of a device opened through the C ABI
   directly, and `ctx.rawHandle()` goes the other way, so this can be introduced
   into existing `importc` code a call at a time.
+- Writing to a dongle on another machine: `ctx.openRelayed(exchange)` on your
+  licence server returns a `Dongle` whose messages `exchange` (a `RelayProc`,
+  `seq[uint8] -> seq[uint8]`) carries to the customer's machine, where
+  `dongle.relay(request)` passes each one to the local dongle and returns the
+  reply. `RelayMax` is the largest message, in bytes.
 
 > Read [`../../docs/integration-security.md`](https://github.com/AB-KeyNub/KeyNub-SDK/blob/master/docs/integration-security.md)
 > before writing the check. `if not dongle.isGenuine(): quit()` compiles to a

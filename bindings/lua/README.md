@@ -44,6 +44,11 @@ Put what the add-on needs through `appEncrypt`/`appDecrypt` instead.
 - Progress callbacks are freed explicitly after use: LuaJIT allocates a
   machine-code trampoline per `ffi.cast` of a function and they are a finite
   resource, so a long-running host that forgot would eventually run out.
+- Writing to a dongle on another machine: `ctx:openRelayed(exchange)` on your
+  licence server returns a dongle whose messages `exchange(request)` (strings of
+  bytes) carries to the customer's machine, where `dongle:relay(request)` passes
+  each one to the local dongle and returns the reply. `RELAY_MAX` is the largest
+  message, in bytes; the relay callback is freed when the dongle is closed.
 
 
 ## Tests

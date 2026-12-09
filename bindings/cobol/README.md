@@ -58,6 +58,10 @@ Every call returns zero on success or a negative status; `licdf_open` is the
 exception and returns a positive handle. `licdf_strerror` turns a status into text
 and needs no handle.
 
+`CALL "licdf_relay_forward"` passes one request from your licence server to the
+dongle; the reply buffer must hold `KEYNUB-RELAY-MAX` (4416) bytes, and the call
+ends the session the handle had open. `KEYNUB.cpy` shows the full `CALL`.
+
 ## Linking, or rather not
 
 Nothing is linked at compile time. GnuCOBOL resolves `CALL "licdf_..."` by name at

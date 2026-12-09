@@ -88,6 +88,18 @@ pattern is two calls:
    dereference the pointer when the capacity is 0.
 2. **Initialize Array** to that size and call again.
 
+`licdf_relay_forward(handle, request, request_len, out, out_cap, out_len)` is the
+exception to the two-call pattern. It passes one request from your licence
+server to the dongle, so a second call would send the request twice: always
+pass an `out` array initialized to 4416 bytes (`LICDF_RELAY_MAX`) with
+`out_cap = 4416`, then send the first `out_len` bytes back to the server. A
+smaller `out_cap` returns `-11` before anything is sent, and a request that is
+not one complete message returns `-1`. The call ends the session the handle had
+open. The ready-made VI library does not yet contain a VI for it; configure a
+Call Library Function Node with the types in the table above: `handle`,
+`request_len` and `out_cap` as Signed 32-bit by value, `request` and `out` as
+Unsigned 8-bit Array Data Pointers, `out_len` as Signed 32-bit Pointer to Value.
+
 ## Error handling
 
 Every function returns `0` on success and a negative status otherwise; the

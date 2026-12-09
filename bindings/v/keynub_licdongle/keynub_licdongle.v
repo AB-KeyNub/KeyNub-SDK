@@ -12,6 +12,9 @@ const path_size = 512
 const error_size = 256
 const name_size = 256
 
+// relay_max is the size of the largest relay request or reply (LICDF_RELAY_MAX).
+pub const relay_max = 4416
+
 // Bits in the flags value of licdf_get_info.
 const flag_secure_element_ready = 0x01
 const flag_provisioned = 0x02
@@ -419,4 +422,27 @@ pub fn (d &Dongle) app_decrypt(packed []u8) ![]u8 {
 	return read_sized(handle, 'licdf_app_decrypt', fn [a, data, length, handle] (buffer &u8, capacity i32, needed &i32) i32 {
 		return a.app_decrypt(i32(handle), &u8(data.data), length, buffer, capacity, needed)
 	})
+}
+
+// ---- relay, client side ---------------------------------------------------
+
+// relay passes one request from your licence server to this dongle and returns
+// the reply to send back; the server writes to the dongle this way while its
+// write-auth key stays on the server. A request that is not one complete
+// message fails with `.invalid_arg`. This ends the session the dongle had
+// open; open a new one afterwards.
+pub fn (d &Dongle) relay(request []u8) ![]u8 {
+	a := api()!
+	if a.relay_forward == unsafe { nil } {
+		return LibraryError{
+			detail: 'the KeyNub library ${loaded_library_path()} does not export licdf_relay_forward'
+		}
+	}
+	forward := FnRelay(a.relay_forward)
+	data := input(request)
+	mut reply := []u8{len: relay_max}
+	mut written := i32(0)
+	check('licdf_relay_forward', d.handle, forward(i32(d.handle), &u8(data.data), i32(request.len),
+		&u8(reply.data), relay_max, &written))!
+	return reply[..int(written)].clone()
 }

@@ -319,3 +319,65 @@ test "stand-in: session and close semantics" {
     defer adopted.close();
     try testing.expectEqualStrings(serial, (try adopted.getSerial()).slice());
 }
+
+// The stand-in answers a request with every byte inverted, and a relayed dongle
+// sends one fixed request through its exchange per call.
+const Forward = struct {
+    client: *keynub.Dongle,
+    buffer: [keynub.RELAY_MAX]u8 = undefined,
+
+    fn carry(context: ?*anyopaque, request: []const u8, reply: []u8) anyerror!usize {
+        const self: *Forward = @ptrCast(@alignCast(context.?));
+        const got = try self.client.relay(request, &self.buffer);
+        @memcpy(reply[0..got.len], got);
+        return got.len;
+    }
+};
+
+fn echoBack(context: ?*anyopaque, request: []const u8, reply: []u8) anyerror!usize {
+    _ = context;
+    @memcpy(reply[0..request.len], request);
+    return request.len;
+}
+
+fn failing(context: ?*anyopaque, request: []const u8, reply: []u8) anyerror!usize {
+    _ = context;
+    _ = request;
+    _ = reply;
+    return error.LinkDown;
+}
+
+test "stand-in: relay" {
+    try testing.expectEqual(@as(usize, 4416), keynub.RELAY_MAX);
+    var ctx = try keynub.Context.init();
+    defer ctx.deinit();
+    var client = try ctx.open(null);
+    defer client.close();
+
+    var request: [128]u8 = undefined;
+    var inverted: [128]u8 = undefined;
+    for (0..128) |i| {
+        request[i] = @intCast(i);
+        inverted[i] = ~@as(u8, @intCast(i));
+    }
+    var reply: [keynub.RELAY_MAX]u8 = undefined;
+    try testing.expectEqualSlices(u8, &inverted, try client.relay(&request, &reply));
+    try testing.expectError(Error.InvalidArgument, client.relay(request[0..100], &reply));
+
+    var forward = Forward{ .client = &client };
+    const exchange = keynub.RelayExchange{ .context = &forward, .exchange = Forward.carry };
+    var server = try ctx.openRelayed(&exchange);
+    const got = try server.getSerial();
+    try testing.expectEqualStrings(serial, got.slice());
+    server.close();
+
+    const down = keynub.RelayExchange{ .exchange = failing };
+    var d = try ctx.openRelayed(&down);
+    try testing.expectError(Error.Io, d.getSerial());
+    d.close();
+
+    const wrong = keynub.RelayExchange{ .exchange = echoBack };
+    var w = try ctx.openRelayed(&wrong);
+    try testing.expectError(Error.Protocol, w.getSerial());
+    w.close();
+}

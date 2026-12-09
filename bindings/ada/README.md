@@ -74,6 +74,12 @@ so the dongle is accessible without root.
 - `Erase_All_Records` is deliberately separate from `Erase_Record`: to the C
   library a null name means "erase every record", and an accidentally empty
   string must not do that.
+- Writing to a dongle on another machine: `Open_Relayed (Ctx, D, Exchange)` on
+  your licence server opens a dongle whose messages the `Relay_Exchange`
+  (`function (Request : Bytes) return Bytes`) carries to the customer's machine,
+  where `Relay (D, Request)` passes each one to the local dongle and returns the
+  reply. Raising `Relay_Timeout` reports `Timeout`; `Relay_Max` is the largest
+  message, in bytes.
 
 > Read [`docs/integration-security.md`](https://github.com/AB-KeyNub/KeyNub-SDK/blob/master/docs/integration-security.md)
 > before writing the check. `if not Is_Genuine (D) then raise ...` compiles to

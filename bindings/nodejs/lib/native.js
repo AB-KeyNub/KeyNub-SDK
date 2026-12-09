@@ -106,6 +106,27 @@ const LicdDeviceInfo = koffi.struct('licd_device_info', {
 // Callback prototypes. cdecl, matching the C ABI.
 const ProgressCb = koffi.proto('int licd_progress_cb(uint32_t done, uint32_t total, void *user)');
 const LogCb = koffi.proto('void licd_log_cb(int level, const char *msg, void *user)');
+// The relay callback takes raw pointers; index.js reads the request and writes the
+// reply and its length itself.
+const RelayCb = koffi.proto(
+  'int licd_relay_cb(void *request, size_t request_len, void *response, size_t response_cap, ' +
+    'void *response_len, void *user)'
+);
+
+/** The largest relay request or reply, in bytes (LICD_RELAY_MAX). */
+const RELAY_MAX = 4416;
+
+/**
+ * Declares a function the library may lack (one older than the call), so that
+ * loading the binding still works; calling it then raises KEYNUB_NOT_IMPLEMENTED.
+ */
+function optionalFunc(signature) {
+  try {
+    return lib.func(signature);
+  } catch {
+    return null;
+  }
+}
 
 // --- prototypes --------------------------------------------------------------
 
@@ -121,6 +142,13 @@ const fn = {
   open: lib.func('int licd_open(void *ctx, const char *serial, _Out_ void **out_dev)'),
   openPath: lib.func('int licd_open_path(void *ctx, const char *path, _Out_ void **out_dev)'),
   close: lib.func('void licd_close(void *dev)'),
+  openRelayed: optionalFunc(
+    'int licd_open_relayed(void *ctx, licd_relay_cb *cb, void *user, _Out_ void **out_dev)'
+  ),
+  relayForward: optionalFunc(
+    'int licd_relay_forward(void *dev, const void *request, size_t request_len, ' +
+      '_Out_ void *response, size_t response_cap, _Out_ size_t *response_len)'
+  ),
 
   getInfo: lib.func('int licd_get_info(void *dev, _Out_ licd_info *out)'),
   getSerial: lib.func('int licd_get_serial(void *dev, _Out_ uint8_t *out, size_t size)'),
@@ -224,6 +252,8 @@ module.exports = {
   LicdDeviceInfo,
   ProgressCb,
   LogCb,
+  RelayCb,
+  RELAY_MAX,
   readBytes,
   takeBuffer,
   readStringArray,

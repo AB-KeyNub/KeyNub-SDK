@@ -111,6 +111,55 @@ public final class LicenseDongleContext implements AutoCloseable {
         return new Dongle(this, outDev.getValue());
     }
 
+    /**
+     * The server side of a relay: open a dongle attached to another machine. Every message to it
+     * goes to {@code exchange}, which carries it to your application on the customer's machine
+     * (where {@link Dongle#relay} hands it to the dongle) and returns the reply. Use the result
+     * like a local dongle: {@link Dongle#verifyGenuine()}, {@link Dongle#openSession()},
+     * {@link Session#authorizeWrite}, {@link Session#writeRecord}. Check the serial
+     * verifyGenuine reports against your own records before you write.
+     */
+    public Dongle openRelayed(RelayExchange exchange) {
+        if (exchange == null) {
+            throw new IllegalArgumentException("exchange must not be null");
+        }
+        Dongle[] holder = new Dongle[1];
+        LicdLibrary.RelayCB cb = (request, requestLen, response, responseCap, responseLen, user) -> {
+            try {
+                byte[] reply = exchange.exchange(request.getByteArray(0, (int) requestLen.longValue()));
+                if (reply == null) {
+                    throw new IllegalStateException("the relay exchange returned null");
+                }
+                if (reply.length > responseCap.longValue()) {
+                    throw new IllegalStateException("the relay reply of " + reply.length
+                            + " bytes exceeds RELAY_MAX (" + responseCap.longValue() + ")");
+                }
+                response.write(0, reply, 0, reply.length);
+                if (com.sun.jna.Native.SIZE_T_SIZE == 8) {
+                    responseLen.setLong(0, reply.length);
+                } else {
+                    responseLen.setInt(0, reply.length);
+                }
+                return LicdStatus.OK.code();
+            } catch (Throwable e) {
+                // Never let an exception cross into native code: report it as a status.
+                if (holder[0] != null) {
+                    holder[0].lastRelayError = e;
+                }
+                boolean timeout = e instanceof java.util.concurrent.TimeoutException
+                        || e instanceof java.net.SocketTimeoutException;
+                return (timeout ? LicdStatus.TIMEOUT : LicdStatus.IO).code();
+            }
+        };
+        PointerByReference outDev = new PointerByReference();
+        Errors.check(LicdLibrary.INSTANCE.licd_open_relayed(handle(), cb, null, outDev), handle(),
+                "licd_open_relayed");
+        Dongle dongle = new Dongle(this, outDev.getValue());
+        dongle.relayCb = cb;
+        holder[0] = dongle;
+        return dongle;
+    }
+
     /** The thread-local diagnostic detail for the most recent failure on this thread. */
     public String lastErrorDetail() {
         String s = LicdLibrary.INSTANCE.licd_error_detail(handle());

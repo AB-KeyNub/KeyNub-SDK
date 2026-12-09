@@ -28,6 +28,7 @@ Node-RED can open the dongle without root.
 | **keynub record** | `list`, `read`, `write` or `erase` a licence record; the name comes from the node or `msg.topic`; `read` gives a Buffer or a UTF-8 string |
 | **keynub counter** | `read` or `increment` a monotonic counter (`msg.counter` overrides the node's id) |
 | **keynub crypto** | `encrypt` data so that only a dongle can decrypt it (scope *developer*: any dongle you have issued; *device*: this one), and `decrypt` it |
+| **keynub relay** | Passes one request (`msg.payload`, a Buffer) from your licence server to the dongle and outputs the dongle's reply; the server opens the dongle with `openRelayed` of @keynub/licdongle and writes through it |
 | **keynub-dongle** (configuration) | Which dongle (the first one, or by serial), and the file holding its write key |
 
 Writing and erasing records and incrementing counters need the dongle's write key, a P-256

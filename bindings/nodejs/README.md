@@ -63,6 +63,16 @@ ipcMain.handle('licence:check', () => {
 });
 ```
 
+## Writing to a Dongle on Another Machine
+
+- `ctx.openRelayed(exchange)` (licence server) opens a dongle on a customer's
+  machine; `exchange(request) => reply` (Buffers, synchronous) carries each message
+  there. Use the result like a local dongle.
+- `dongle.relay(request)` (customer's machine) passes one request to the local
+  dongle and returns its reply. `RELAY_MAX` is the largest message, in bytes.
+
+`samples/nodejs/remote_write.js` runs both halves in one program.
+
 ## Errors
 
 Failures throw `LicenseDongleError` or one of its subclasses, each carrying

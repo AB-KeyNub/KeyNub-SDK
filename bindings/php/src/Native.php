@@ -102,7 +102,32 @@ final class Native
         const char *licd_error_detail(licd_ctx *ctx);
         CDEF;
 
+    /**
+     * The relay calls. Declared apart so that a library older than them still
+     * loads (FFI::cdef resolves every function it declares); see hasRelay().
+     */
+    private const RELAY_DECLARATIONS = <<<'CDEF'
+        typedef int (*licd_relay_cb)(const uint8_t *request, size_t request_len,
+                                     uint8_t *response, size_t response_cap,
+                                     size_t *response_len, void *user);
+        int licd_open_relayed(licd_ctx *ctx, licd_relay_cb cb, void *user,
+                              licd_device **out_dev);
+        int licd_relay_forward(licd_device *dev, const uint8_t *request, size_t request_len,
+                               uint8_t *response, size_t response_cap, size_t *response_len);
+        CDEF;
+
+    /** The largest relay request or reply, in bytes (LICD_RELAY_MAX). */
+    public const RELAY_MAX = 4416;
+
     private static ?FFI $ffi = null;
+    private static bool $relay = false;
+
+    /** Whether the loaded library has the relay calls. */
+    public static function hasRelay(): bool
+    {
+        self::ffi();
+        return self::$relay;
+    }
 
     public static function ffi(): FFI
     {
@@ -116,10 +141,16 @@ final class Native
             $errors = [];
             foreach (self::candidatePaths() as $path) {
                 try {
-                    self::$ffi = FFI::cdef(self::DECLARATIONS, $path);
+                    self::$ffi = FFI::cdef(self::DECLARATIONS . self::RELAY_DECLARATIONS, $path);
+                    self::$relay = true;
                     break;
                 } catch (\FFI\Exception $e) {
-                    $errors[] = $path . ': ' . $e->getMessage();
+                    try {
+                        self::$ffi = FFI::cdef(self::DECLARATIONS, $path);
+                        break;
+                    } catch (\FFI\Exception $e) {
+                        $errors[] = $path . ': ' . $e->getMessage();
+                    }
                 }
             }
             if (self::$ffi === null) {

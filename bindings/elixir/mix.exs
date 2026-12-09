@@ -1,7 +1,7 @@
 defmodule KeyNub.LicDongle.MixProject do
   use Mix.Project
 
-  @version "1.1.1"
+  @version "1.2.0"
   @source "https://github.com/AB-KeyNub/KeyNub-SDK"
   @website "https://www.keynub.com/developers/elixir/"
 

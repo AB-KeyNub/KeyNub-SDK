@@ -8,7 +8,7 @@
   :description "KeyNub License Dongle: verify that a dongle is genuine, read and write the license records it holds, use its hardware counters and seal data that only a dongle can open."
   :author "KeyNub"
   :license "Apache-2.0"
-  :version "1.1.1"
+  :version "1.2.0"
   :homepage "https://www.keynub.com/developers/common-lisp/"
   :bug-tracker "https://github.com/AB-KeyNub/KeyNub-SDK/issues"
   :source-control (:git "https://github.com/AB-KeyNub/KeyNub-SDK.git")

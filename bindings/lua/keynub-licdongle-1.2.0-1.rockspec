@@ -1,11 +1,11 @@
 -- LuaRocks manifest.
 --
 -- The rockspec filename carries the version and the rockspec revision
--- (1.1.1-2): LuaRocks derives both from it, so a new SDK version means a new
+-- (1.2.0-1): LuaRocks derives both from it, so a new SDK version means a new
 -- file, not an edited one. The trailing revision increments when the rock
 -- changes without the SDK version changing.
 --
--- source is the repository archive at a fixed commit. source.dir is needed
+-- source is the repository archive at the release tag. source.dir is needed
 -- because the binding lives in a subdirectory of the SDK repository rather than
 -- at its root; without it LuaRocks looks for the module beside the archive root
 -- and reports it missing.
@@ -15,11 +15,11 @@
 -- search path -- and its terms are stated separately in BINARY-LICENSE.txt.
 
 package = "keynub-licdongle"
-version = "1.1.1-2"
+version = "1.2.0-1"
 
 source = {
-   url = "https://github.com/AB-KeyNub/KeyNub-SDK/archive/4dc2463168d11badabbbeea9e59e0366df3d84e9.zip",
-   dir = "KeyNub-SDK-4dc2463168d11badabbbeea9e59e0366df3d84e9/bindings/lua",
+   url = "https://github.com/AB-KeyNub/KeyNub-SDK/archive/refs/tags/v1.2.0.zip",
+   dir = "KeyNub-SDK-1.2.0/bindings/lua",
 }
 
 description = {

@@ -45,6 +45,9 @@ Set `KEYNUB_LICDONGLE_FLAT_LIBRARY` to point at a specific library.
 - `erase_all_records` is deliberately separate from `erase_record`: in the C API a
   null name means "erase every record", and an accidentally empty Perl variable
   must not do that.
+- `$dongle->relay($request)` passes one request from your licence server to the
+  dongle and returns the reply (at most `$RELAY_MAX`, 4416 bytes). It ends the
+  session the object had open.
 - `close` is called from `DESTROY` as well, and the destructor cannot die. The
   library holds 32 handles at once, so a loop that forgets will notice.
 

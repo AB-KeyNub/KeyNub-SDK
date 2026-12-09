@@ -108,6 +108,9 @@ data Api = Api
   , fAppDecrypt      :: F_dec
   , fStrerror        :: F_isi
   , fLastError       :: F_isi
+  , fRelayForward    :: Maybe F_dec
+    -- ^ 'Nothing' when the library does not export @licdf_relay_forward@;
+    -- such a library still loads
   }
 
 data State = State
@@ -198,6 +201,8 @@ load path = do
   sym <- opener path
   let get :: String -> IO (FunPtr a)
       get name = castFunPtr <$> sym name
+      optional :: String -> IO (Maybe (FunPtr a))
+      optional name = either (\(_ :: LibraryError) -> Nothing) Just <$> try (get name)
   Api <$> (mk_ppp     <$> get "licdf_version")
       <*> (mk_p       <$> get "licdf_device_count")
       <*> (mk_isi     <$> get "licdf_device_serial")
@@ -226,6 +231,7 @@ load path = do
       <*> (mk_dec     <$> get "licdf_app_decrypt")
       <*> (mk_isi     <$> get "licdf_strerror")
       <*> (mk_isi     <$> get "licdf_last_error")
+      <*> (fmap mk_dec <$> optional "licdf_relay_forward")
 
 -- Opens the library and gives a symbol lookup over it.
 opener :: FilePath -> IO (String -> IO (FunPtr ()))

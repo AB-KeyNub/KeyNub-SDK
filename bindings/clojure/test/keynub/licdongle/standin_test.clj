@@ -266,8 +266,33 @@
       (kn/set-trust-root! root)
       (is (true? (kn/genuine? d))))))
 
+;; The stand-in answers a request with every byte inverted, and a relayed dongle
+;; sends one fixed request through its exchange per call.
+(deftest relaying
+  (kn/with-dongle [client]
+    (is (= 4416 kn/relay-max))
+    (let [request (byte-array (range 128))
+          inverted (byte-array (map #(bit-xor % 0xFF) (range 128)))]
+      (is (same? inverted (kn/relay client request)) "the reply is the inverted request"))
+    (is (= :invalid-argument (status #(kn/relay client (byte-array 100)))) "a partial message")
+    (let [server (kn/open-relayed #(kn/relay client %))]
+      (is (= "04A1B2C3D4E5F6" (kn/serial server)) "serial through the relay")
+      (is (nil? (kn/last-relay-error server)))
+      (kn/close server))
+    (let [down (kn/open-relayed (fn [_] (throw (IOException. "link down"))))]
+      (is (= :io (status #(kn/serial down))) "an exchange that throws")
+      (is (instance? IOException (kn/last-relay-error down)))
+      (kn/close down))
+    (let [slow (kn/open-relayed (fn [_] (throw (java.util.concurrent.TimeoutException. "no reply"))))]
+      (is (= :timeout (status #(kn/serial slow))) "an exchange that times out")
+      (kn/close slow))
+    (let [wrong (kn/open-relayed identity)]
+      (is (= :protocol (status #(kn/serial wrong))) "an exchange with the wrong reply")
+      (kn/close wrong))))
+
 ;; The trust root belongs to the one context of the process, so its test runs last.
 (defn test-ns-hook []
+  (relaying)
   (devices-and-open)
   (info-and-genuine)
   (records-and-write-role)

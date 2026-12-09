@@ -1,8 +1,9 @@
---  The Ada samples: two programs over the crate two directories up.
+--  The Ada samples: three programs over the crate two directories up.
 --
 --    alr build                          # from samples/ada
 --    ./bin/verify_and_read
 --    ./bin/rotate_write_key ../../keys/keynub-shipping-writeauth.key.der my-key.der
+--    ./bin/remote_write my-key.der license pro-48ch
 with "config/keynub_samples_config.gpr";
 with "keynub_licdongle.gpr";
 
@@ -11,7 +12,7 @@ project Keynub_Samples is
    for Object_Dir use "obj/" & Keynub_Samples_Config.Build_Profile;
    for Exec_Dir use "bin";
    for Create_Missing_Dirs use "True";
-   for Main use ("verify_and_read.adb", "rotate_write_key.adb");
+   for Main use ("verify_and_read.adb", "rotate_write_key.adb", "remote_write.adb");
 
    package Compiler is
       for Default_Switches ("Ada") use Keynub_Samples_Config.Ada_Compiler_Switches;

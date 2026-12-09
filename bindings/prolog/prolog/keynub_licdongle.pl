@@ -37,7 +37,9 @@
             read_counter/3,             % +Dongle, +CounterId, -Value
             increment_counter/3,        % +Dongle, +CounterId, -Value
             app_encrypt/4,              % +Dongle, +Scope, +Plaintext, -Sealed
-            app_decrypt/3               % +Dongle, +Sealed, -Plaintext
+            app_decrypt/3,              % +Dongle, +Sealed, -Plaintext
+            relay_max/1,                % -Bytes
+            dongle_relay/3              % +Dongle, +Request, -Reply
           ]).
 :- use_module(library(error)).
 :- use_module(library(lists)).
@@ -806,3 +808,30 @@ app_decrypt(Dongle, Sealed, Plaintext) :-
     licd_app_decrypt(Dongle, Sealed, Rc, Plaintext0),
     check(licdf_app_decrypt, Dongle, Rc),
     Plaintext = Plaintext0.
+
+                 /*******************************
+                 *      RELAY, CLIENT SIDE      *
+                 *******************************/
+
+%!  relay_max(-Bytes) is det.
+%
+%   The size of the largest relay request or reply: 4416.
+
+relay_max(4416).
+
+%!  dongle_relay(+Dongle, +Request, -Reply) is det.
+%
+%   Passes one Request from your licence server to the dongle; Reply is the
+%   answer to send back. The server writes to the dongle this way while its
+%   write-auth key stays on the server. A Request that is not one complete
+%   message throws with status `invalid_arg`. This ends the session the
+%   dongle had open; open a new one afterwards. Request and Reply are lists
+%   of codes 0..255.
+
+dongle_relay(Dongle, Request, Reply) :-
+    must_be_dongle(Dongle),
+    must_be(text, Request),
+    ensure_library,
+    licd_relay_forward(Dongle, Request, Rc, Reply0),
+    check(licdf_relay_forward, Dongle, Rc),
+    Reply = Reply0.

@@ -259,6 +259,22 @@ fn run(mut c Checks) ! {
 	d.write_record('lic', 'new-key-writes'.bytes())!
 	c.check(d.read_record('lic')! == 'new-key-writes'.bytes(), 'write with the new key')
 	d.close_session()
+
+	// Relay, client side: the stand-in answers with every byte inverted, so
+	// this pins what crosses the boundary in both directions.
+	c.check(licdongle.relay_max == 4416, 'relay size')
+	request := []u8{len: 128, init: u8(index)}
+	inverted := []u8{len: 128, init: u8(index) ^ 0xFF}
+	c.check(d.relay(request)! == inverted, 'relay reply bytes')
+	c.fails(.invalid_arg, 'relay request not whole reports', fn [d, request] () ! {
+		_ := d.relay(request[..100])!
+	})
+	d.open_session()!
+	_ := d.relay(request)!
+	c.fails(.session_expired, 'relay ends the session', fn [d] () ! {
+		_ := d.records()!
+	})
+
 	d.close()
 	c.check(!d.is_open(), 'closed')
 	c.fails(.invalid_arg, 'serial after close', fn [d] () ! {

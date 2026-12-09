@@ -15,7 +15,7 @@ defmodule KeyNub.LicDongle do
   comes from.
   """
 
-  alias KeyNub.LicDongle.{Error, Library, Nif}
+  alias KeyNub.LicDongle.{Error, Library, LibraryError, Nif}
 
   defmodule Dongle do
     @moduledoc "An open dongle, from `KeyNub.LicDongle.open/1`."
@@ -343,6 +343,28 @@ defmodule KeyNub.LicDongle do
     read_bytes("licdf_app_decrypt", h, &Nif.app_decrypt(h, packed, &1))
   end
 
+  # ---- relay, client side ------------------------------------------------------
+
+  @doc "The size of the largest relay request or reply, in bytes: 4416."
+  @spec relay_max() :: pos_integer
+  def relay_max, do: 4416
+
+  @doc """
+  Passes one request from your licence server to this dongle and returns the
+  reply to send back; the server writes to the dongle this way while its
+  write-auth key stays on the server. A request that is not one complete
+  message returns an error with status `:invalid_arg`. This ends the session
+  the dongle had open; open a new one afterwards.
+  """
+  @spec relay(Dongle.t(), binary) :: result(binary)
+  def relay(%Dongle{handle: h}, request) when is_binary(request) do
+    result("licdf_relay_forward", h, Nif.relay_forward(h, request))
+  catch
+    :error, :keynub_relay_not_exported ->
+      raise LibraryError,
+        message: "the KeyNub library #{Library.loaded_library_path()} does not export licdf_relay_forward"
+  end
+
   # ---- the raising variants --------------------------------------------------------
 
   for {name, arity} <- [
@@ -371,7 +393,8 @@ defmodule KeyNub.LicDongle do
         read_counter: 2,
         increment_counter: 2,
         app_encrypt: 3,
-        app_decrypt: 2
+        app_decrypt: 2,
+        relay: 2
       ] do
     args = Macro.generate_arguments(arity, __MODULE__)
 

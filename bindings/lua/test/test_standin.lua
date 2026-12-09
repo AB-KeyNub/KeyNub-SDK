@@ -304,6 +304,31 @@ local adopted = ctx:adopt(out[0])
 check(adopted:getSerial() == SERIAL, 'adopt')
 adopted:close()
 
+-- The stand-in answers a request with every byte inverted, and a relayed dongle
+-- sends one fixed request through its exchange per call.
+do
+  check(keynub.RELAY_MAX == 4416, 'RELAY_MAX')
+  local client = ctx:open()
+  local request, inverted = {}, {}
+  for i = 0, 127 do
+    request[#request + 1] = string.char(i)
+    inverted[#inverted + 1] = string.char(255 - i)
+  end
+  check(client:relay(table.concat(request)) == table.concat(inverted), 'relay inverts')
+  fails(Status.INVALID_ARGUMENT, 'a partial message', function() return client:relay(string.rep('x', 100)) end)
+  local server = ctx:openRelayed(function(r) return client:relay(r) end)
+  check(server:getSerial() == SERIAL, 'serial through the relay')
+  server:close()
+  local down = ctx:openRelayed(function() error('link down', 0) end)
+  fails(Status.IO, 'an exchange that raises', function() return down:getSerial() end)
+  check(down:lastRelayError() == 'link down', 'the exchange error is kept')
+  down:close()
+  local wrong = ctx:openRelayed(function(r) return r end)
+  fails(Status.PROTOCOL, 'an exchange with the wrong reply', function() return wrong:getSerial() end)
+  wrong:close()
+  client:close()
+end
+
 ctx:close()
 ctx:close() -- idempotent
 check(not ctx:isOpen(), 'context closed')

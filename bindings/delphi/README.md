@@ -37,6 +37,13 @@ Status codes are the `LICD_OK` / `LICD_E_*` constants; every function returns on
 (except the void ones). `size_t` maps to `NativeUInt`, so the header is correct on
 both 32- and 64-bit targets.
 
+Writing to a dongle on another machine: `licd_open_relayed(ctx, cb, user, dev)` on
+your licence server opens a dongle whose messages the `TLicdRelayCallback` carries to
+the customer's machine, where `licd_relay_forward` passes each one to the local
+dongle and returns the reply. `LICD_RELAY_MAX` is the largest message, in bytes.
+[`../../samples/delphi/RemoteWrite.dpr`](../../samples/delphi/RemoteWrite.dpr) runs
+both halves in one program.
+
 ## Sample
 
 [`../../samples/delphi/VerifyAndRead.dpr`](../../samples/delphi/VerifyAndRead.dpr) —

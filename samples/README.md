@@ -43,7 +43,24 @@ replaced was yours to replace.
 
 **The replacement key is worth what your licence-signing key is worth.** It
 cannot be recovered from a dongle, and a unit rotated to a key you have lost
-needs to come back to be re-provisioned.
+can still be read, but never written to again.
+
+## Writing to a Dongle at a Customer's Site
+
+The `remote_write` samples change a licence on a dongle plugged into a customer's
+machine while your write-auth key stays on your licence server. The server opens
+the dongle with `licd_open_relayed` and writes as it would locally; your
+application passes each message to the dongle with `licd_relay_forward` and sends
+the reply back. The session is encrypted between your server and the dongle, so
+your application needs no key and cannot change what is written.
+
+- [`python/remote_write.py`](python/remote_write.py) runs the two halves as a
+  server and a client over HTTP.
+- [`c/remote_write`](c/remote_write) runs both halves in one program and marks
+  where the network goes.
+
+Authenticate the customer before the server writes, and check the serial
+`verify_genuine` reports against your own records.
 
 | Language | verify and read | take ownership | Consumes |
 |---|---|---|---|

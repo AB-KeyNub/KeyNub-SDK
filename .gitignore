@@ -19,6 +19,8 @@ desktop.ini
 
 # --- .NET (C#, VB.NET, F#) ---------------------------------------------------
 bin/
+# ...but Dart keeps its programs in bin/, so the rule above hid the Dart samples.
+!samples/dart/bin/
 obj/
 *.nupkg
 *.snupkg

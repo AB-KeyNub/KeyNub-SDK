@@ -11,6 +11,12 @@ namespace KeyNub.LicenseDongle.Interop
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     internal delegate int LicdProgressCallback(uint done, uint total, IntPtr user);
 
+    // Relay callback: carry `request` to the client, copy its reply into `response`
+    // (responseCap bytes), store the length through `responseLen` (a size_t*), return a status.
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    internal delegate int LicdRelayCallback(IntPtr request, UIntPtr requestLen, IntPtr response,
+        UIntPtr responseCap, IntPtr responseLen, IntPtr user);
+
     /// <summary>
     /// The raw P/Invoke surface for the <c>keynub_licdongle</c> core. All functions use the
     /// C calling convention and the exact C entry-point names. Strings cross the boundary as
@@ -55,6 +61,17 @@ namespace KeyNub.LicenseDongle.Interop
 
         [DllImport(Lib, CallingConvention = Cc, ExactSpelling = true)]
         internal static extern void licd_close(IntPtr dev);
+
+        // --- Relay -------------------------------------------------------------
+        internal const int RelayMax = 4416; // LICD_RELAY_MAX
+
+        [DllImport(Lib, CallingConvention = Cc, ExactSpelling = true)]
+        internal static extern int licd_open_relayed(LicdContextHandle ctx, LicdRelayCallback cb, IntPtr user,
+            out LicdDeviceHandle dev);
+
+        [DllImport(Lib, CallingConvention = Cc, ExactSpelling = true)]
+        internal static extern int licd_relay_forward(LicdDeviceHandle dev, byte[] request, UIntPtr requestLen,
+            byte[] response, UIntPtr responseCap, out UIntPtr responseLen);
 
         // --- Info --------------------------------------------------------------
         [DllImport(Lib, CallingConvention = Cc, ExactSpelling = true)]

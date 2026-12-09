@@ -19,7 +19,7 @@
   <!-- NuGet package metadata -->
   <PropertyGroup>
     <PackageId>KeyNub.LicenseDongle</PackageId>
-    <Version>1.1.1</Version>
+    <Version>1.2.0</Version>
     <Authors>KeyNub</Authors>
     <Company>KeyNub</Company>
     <Product>KeyNub License Dongle SDK</Product>

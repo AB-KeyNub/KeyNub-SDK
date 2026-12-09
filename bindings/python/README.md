@@ -38,8 +38,10 @@ with kn.LicenseDongleContext() as ctx:
         assert session.app_decrypt(blob) == plaintext
 ```
 
-- `LicenseDongleContext` — enumerate / open / logging (a context manager).
-- `Dongle` — `get_info`, `get_serial`, `verify_genuine`, `open_session`.
+- `LicenseDongleContext` — enumerate / open / logging (a context manager);
+  `open_relayed(exchange)` opens a dongle on another machine, for your licence server.
+- `Dongle` — `get_info`, `get_serial`, `verify_genuine`, `open_session`; `relay(request)`
+  passes your licence server's requests to this dongle (`samples/python/remote_write.py`).
 - `Session` — records, counters, app-crypto, `authorize_write`.
 - Failures raise `LicenseDongleError` (with a `.status`); common cases have
   subclasses (`NotGenuineError`, `WriteAuthorizationRequiredError`, `RecordNotFoundError`, …).

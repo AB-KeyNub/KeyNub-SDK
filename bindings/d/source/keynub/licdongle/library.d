@@ -183,8 +183,9 @@ private bool tryLoad(string path, out string why)
     foreach (i, ref field; fresh.tupleof)
     {
         enum symbol = __traits(getAttributes, Api.tupleof[i])[0].name;
+        enum optional = __traits(getAttributes, Api.tupleof[i])[0].optional;
         auto address = lookup(lib, symbol);
-        if (address is null)
+        if (address is null && !optional)
         {
             closeLibrary(lib);
             why = "does not export " ~ symbol;

@@ -594,3 +594,32 @@ int32_t licdf_app_decrypt(int32_t handle, const uint8_t *packed, int32_t packed_
     });
 }
 
+// ============================================================================
+// Relay, client side
+// ============================================================================
+
+typedef char licdf_relay_max_matches_core[(LICDF_RELAY_MAX == LICD_RELAY_MAX) ? 1 : -1];
+
+int32_t licdf_relay_forward(int32_t handle, const uint8_t *request, int32_t request_len,
+                            uint8_t *out, int32_t out_cap, int32_t *out_len) {
+    set_int(out_len, 0);
+    WITH_SLOT(handle, {
+        rc = require_len(request_len);
+        if (rc == LICD_OK && (out_cap < 0 || out_cap < LICDF_RELAY_MAX)) {
+            // Refused before anything is sent: asking again with a larger buffer
+            // would send the request to the dongle a second time.
+            set_int(out_len, LICDF_RELAY_MAX);
+            rc = LICD_E_RANGE;
+        }
+        if (rc == LICD_OK) {
+            // Calls are serialized by the library lock, so one buffer serves all.
+            static uint8_t reply[LICD_RELAY_MAX];
+            size_t got = 0;
+            rc = (int32_t)licd_relay_forward(s->dev, request, (size_t)request_len, reply,
+                                             sizeof(reply), &got);
+            if (rc == LICD_OK) {
+                rc = copy_bytes(reply, got, out, out_cap, out_len);
+            }
+        }
+    });
+}

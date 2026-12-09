@@ -226,6 +226,21 @@ test('keynub nodes against the ABI stand-in', async (t) => {
     }
   });
 
+  await t.test('keynub-relay: the reply is the dongle\'s', async () => {
+    // The stand-in answers a request with every byte inverted.
+    const nodes = await flow({ type: 'keynub-relay' });
+    const request = Buffer.from(Array.from({ length: 128 }, (_, i) => i));
+    const [port, reply] = await send(nodes, { payload: request });
+    assert.strictEqual(port, 0);
+    assert.deepStrictEqual(reply.payload, Buffer.from(request.map((b) => 255 - b)));
+    const [where, bad] = await send(nodes, { payload: Buffer.alloc(100) });
+    assert.strictEqual(where, 'caught');
+    assert.strictEqual(bad.keynub.code, 'KEYNUB_INVALID_ARGUMENT');
+    const [notBytes, err] = await send(nodes, { payload: 'text' });
+    assert.strictEqual(notBytes, 'caught');
+    assert.match(err.error.message, /Buffer/);
+  });
+
   await t.test('the example flow loads', async () => {
     const example = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'examples', 'verify-and-read.json'), 'utf8'));
     const types = new Set(example.map((n) => n.type));

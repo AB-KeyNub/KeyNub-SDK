@@ -1,6 +1,7 @@
 # Line endings the format checks need on every checkout, Windows included: these
-# languages' formatters (deno fmt, mix format, gleam format, v fmt, odin -strict-style)
-# reject CRLF.
+# languages' formatters (deno fmt, mix format, gleam format, v fmt, odin -strict-style,
+# crystal tool format) reject CRLF.
+*.cr text eol=lf
 *.ex text eol=lf
 *.exs text eol=lf
 *.gleam text eol=lf

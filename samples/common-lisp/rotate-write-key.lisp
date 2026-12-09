@@ -17,8 +17,8 @@
 ;;;; not needed.
 ;;;;
 ;;;; Guard the replacement key as you guard your licence-signing key. It cannot
-;;;; be recovered from the dongle, and a unit rotated to a key you have lost has
-;;;; to come back to be re-provisioned.
+;;;; be recovered from the dongle, and a unit rotated to a key you have lost can
+;;;; still be read, but never written to again.
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (require "asdf"))

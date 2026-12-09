@@ -347,3 +347,31 @@ test('close semantics', () => {
   assert.strictEqual(ctx.closed, true);
   fails(keynub.LicenseDongleError, Status.INVALID_ARGUMENT, () => ctx.enumerate());
 });
+
+// The stand-in answers a request with every byte inverted, and a relayed dongle
+// sends one fixed request through its exchange per call.
+test('relay', () => {
+  withDongle((client, ctx) => {
+    assert.strictEqual(keynub.RELAY_MAX, 4416);
+    const request = Buffer.from(Array.from({ length: 128 }, (_, i) => i));
+    const inverted = Buffer.from(request.map((b) => 255 - b));
+    assert.deepStrictEqual(client.relay(request), inverted);
+    fails(keynub.LicenseDongleError, Status.INVALID_ARGUMENT, () => client.relay(Buffer.alloc(100)));
+
+    const server = ctx.openRelayed((r) => client.relay(r));
+    assert.strictEqual(server.getSerial(), SERIAL);
+    server.close();
+
+    const down = ctx.openRelayed(() => {
+      throw new Error('link down');
+    });
+    fails(keynub.LicenseDongleError, Status.IO, () => down.getSerial());
+    assert.ok(down.lastRelayError instanceof Error);
+    down.close();
+
+    const wrong = ctx.openRelayed((r) => r);
+    fails(keynub.LicenseDongleError, Status.PROTOCOL, () => wrong.getSerial());
+    wrong.close();
+    assert.throws(() => ctx.openRelayed(null), TypeError);
+  });
+});

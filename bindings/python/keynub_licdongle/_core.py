@@ -13,6 +13,18 @@ from ._models import DeviceInfo, DongleInfo, GenuineResult, RecordInfo, Scope, T
 # A progress callback receives a TransferProgress; return False to cancel.
 ProgressCallback = Callable[[TransferProgress], Optional[bool]]
 
+# Carries one relay request to the machine the dongle is attached to and returns
+# the reply. See LicenseDongleContext.open_relayed.
+RelayExchange = Callable[[bytes], bytes]
+
+
+def _relay_call(fn, name: str):
+    if fn is None:
+        raise NotImplementedError(
+            f"{name} is missing from the loaded keynub_licdongle library, which was built "
+            "before relay support; use a library from an SDK release that includes it")
+    return fn
+
 
 def _u8(s: str) -> bytes:
     return s.encode("utf-8")
@@ -137,6 +149,48 @@ class LicenseDongleContext:
         check(rc, self._h, "licd_open_path")
         return Dongle(self, handle)
 
+    def open_relayed(self, exchange: RelayExchange) -> "Dongle":
+        """Open a dongle attached to another machine (the server side of a relay).
+
+        Lets your licence server write to a dongle on a customer's machine while your
+        write-auth key stays on the server. Use the returned dongle like a local one:
+        ``verify_genuine``, ``open_session``, ``authorize_write``, ``write_record``.
+
+        ``exchange(request) -> reply`` carries each request to your application on the
+        customer's machine, which passes it to :meth:`Dongle.relay` and sends back the
+        reply. A ``TimeoutError`` it raises becomes ``Status.TIMEOUT``, any other
+        exception ``Status.IO``; the exception itself is kept in
+        :attr:`Dongle.last_relay_error`.
+
+        The customer's machine carries encrypted messages it cannot read or alter.
+        Check the serial ``verify_genuine`` reports against your own records before
+        you write.
+        """
+        fn = _relay_call(_native.licd_open_relayed, "licd_open_relayed")
+        holder: List[Optional["Dongle"]] = [None]
+
+        def _cb(req_p, req_len, rsp_p, rsp_cap, rsp_len_p, _user):
+            try:
+                reply = bytes(exchange(ctypes.string_at(req_p, req_len)))
+                if len(reply) > rsp_cap:
+                    raise ValueError(f"relay reply of {len(reply)} bytes exceeds "
+                                     f"RELAY_MAX ({rsp_cap})")
+            except Exception as exc:  # reported as a status; kept for the caller
+                if holder[0] is not None:
+                    holder[0].last_relay_error = exc
+                return int(Status.TIMEOUT if isinstance(exc, TimeoutError) else Status.IO)
+            ctypes.memmove(rsp_p, reply, len(reply))
+            rsp_len_p[0] = len(reply)
+            return int(Status.OK)
+
+        cb = _native.RELAY_CB(_cb)
+        handle = c_void_p()
+        check(fn(self._h, cb, None, byref(handle)), self._h, "licd_open_relayed")
+        dongle = Dongle(self, handle)
+        dongle._relay_cb = cb  # the native handle calls it until closed
+        holder[0] = dongle
+        return dongle
+
     @property
     def last_error_detail(self) -> str:
         """The thread-local diagnostic detail for the most recent failure on this thread."""
@@ -150,6 +204,10 @@ class Dongle:
     def __init__(self, context: LicenseDongleContext, handle: c_void_p) -> None:
         self._ctx = context
         self._handle: Optional[c_void_p] = handle
+        self._relay_cb = None
+        #: The exception the ``exchange`` of :meth:`LicenseDongleContext.open_relayed`
+        #: raised most recently, or None.
+        self.last_relay_error: Optional[BaseException] = None
 
     def __enter__(self) -> "Dongle":
         return self
@@ -164,12 +222,33 @@ class Dongle:
         if self._handle is not None:
             _native.licd_close(self._handle)
             self._handle = None
+        self._relay_cb = None
 
     @property
     def _h(self) -> c_void_p:
         if self._handle is None:
             raise RuntimeError("the dongle has been closed")
         return self._handle
+
+    def relay(self, request: bytes) -> bytes:
+        """Pass one relay request from your licence server to this dongle; return the reply.
+
+        The client side of :meth:`LicenseDongleContext.open_relayed`: your application on
+        the customer's machine calls this for each request the server sends. A request
+        that is not exactly one complete protocol message is refused before it reaches
+        the dongle.
+
+        The dongle holds one session at a time, so this ends any session this
+        ``Dongle`` had open. Open a new one once the server has finished.
+        """
+        fn = _relay_call(_native.licd_relay_forward, "licd_relay_forward")
+        req = bytes(request)
+        buf = ctypes.create_string_buffer(_native.RELAY_MAX)
+        out_len = c_size_t()
+        check(fn(self._h, req, len(req), ctypes.cast(buf, c_void_p), _native.RELAY_MAX,
+                 byref(out_len)),
+              self._ch, "licd_relay_forward")
+        return buf.raw[:out_len.value]
 
     @property
     def _ch(self) -> c_void_p:

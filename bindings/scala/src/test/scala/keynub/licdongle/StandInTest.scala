@@ -273,6 +273,34 @@ object StandInTest:
       check(d.isGenuine, "isGenuine against the stand-in's root")
     }
 
+  // The stand-in answers a request with every byte inverted, and a relayed dongle sends one fixed request
+  // through its exchange per call.
+  private def relay(): Unit =
+    LicDongle.withDongle { client =>
+      check(LicDongle.RelayMax == 4416, "RelayMax")
+      val request = Array.tabulate[Byte](128)(_.toByte)
+      check(same(client.relay(request), request.map(b => (~b).toByte)), "relay inverts")
+      fails(Status.InvalidArgument, "relay of a partial message")(client.relay(new Array[Byte](100)))
+
+      val server = LicDongle.openRelayed(client.relay)
+      check(server.serial == serial, "serial through the relay")
+      check(server.lastRelayError.isEmpty, "no relay error")
+      server.close()
+
+      val down = LicDongle.openRelayed(_ => throw IOException("link down"))
+      fails(Status.Io, "an exchange that throws")(down.serial)
+      check(down.lastRelayError.exists(_.isInstanceOf[IOException]), "the exchange error is kept")
+      down.close()
+
+      val slow = LicDongle.openRelayed(_ => throw java.util.concurrent.TimeoutException("no reply"))
+      fails(Status.Timeout, "an exchange that times out")(slow.serial)
+      slow.close()
+
+      val wrong = LicDongle.openRelayed(r => r)
+      fails(Status.Protocol, "an exchange with the wrong reply")(wrong.serial)
+      wrong.close()
+    }
+
   def main(args: Array[String]): Unit =
     LicDongle.setLibraryPath(
       Option(System.getenv("KEYNUB_LICDONGLE_LIBRARY")).filter(_.nonEmpty).getOrElse(buildStandIn())
@@ -285,7 +313,8 @@ object StandInTest:
       appCrypto _,
       writeKeyRotation _,
       sessionLifetime _,
-      trustRoot _
+      trustRoot _,
+      relay _
     )
     for t <- tests do
       try t()

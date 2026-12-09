@@ -26,7 +26,7 @@ carries the header and the core library:
 include(FetchContent)
 FetchContent_Declare(keynub_licdongle
     GIT_REPOSITORY https://github.com/AB-KeyNub/KeyNub-SDK.git
-    GIT_TAG        v1.1.1)
+    GIT_TAG        v1.2.0)
 FetchContent_MakeAvailable(keynub_licdongle)
 
 target_link_libraries(myapp PRIVATE keynub::licdongle_cpp)
@@ -71,6 +71,16 @@ Move-only throughout: a dongle handle is not a value to copy.
 `Dongle::adopt(device, ctx)` takes ownership of a device opened through
 `licd_open` directly — so an existing codebase can adopt this wrapper a function at
 a time rather than all at once.
+
+## Writing to a Dongle on Another Machine
+
+- `ctx.openRelayed(exchange)` (licence server) opens a dongle on a customer's
+  machine; `exchange(request) -> reply` carries each message there. Use the result
+  like a local dongle: `verifyGenuine`, `openSession`, `authorizeWrite`, `writeRecord`.
+- `dongle.relay(request)` (customer's machine) passes one request to the local
+  dongle and returns its reply. `keynub::RelayMax` is the largest message, in bytes.
+
+`samples/cpp/remote_write` runs both halves in one program.
 
 ## Tests
 

@@ -307,6 +307,29 @@ $adopted = $ctx->adopt($handle);
 check($adopted->getSerial() === SERIAL, 'adopt');
 $adopted->close();
 
+// The stand-in answers a request with every byte inverted, and a relayed dongle
+// sends one fixed request through its exchange per call.
+section('relay');
+$client = $ctx->open();
+check(KeyNub\LicDongle\Dongle::RELAY_MAX === 4416, 'RELAY_MAX');
+$request = \implode('', \array_map('chr', \range(0, 127)));
+check($client->relay($request) === ~$request, 'relay inverts');
+fails(LicenseDongleException::class, Status::INVALID_ARGUMENT, 'a partial message',
+      fn() => $client->relay(\str_repeat('x', 100)));
+$server = $ctx->openRelayed(fn(string $r): string => $client->relay($r));
+check($server->getSerial() === SERIAL, 'serial through the relay');
+$server->close();
+$down = $ctx->openRelayed(function (string $r): string {
+    throw new \RuntimeException('link down');
+});
+fails(LicenseDongleException::class, Status::IO, 'an exchange that throws', fn() => $down->getSerial());
+check($down->lastRelayError() instanceof \RuntimeException, 'the exchange error is kept');
+$down->close();
+$wrong = $ctx->openRelayed(fn(string $r): string => $r);
+fails(LicenseDongleException::class, Status::PROTOCOL, 'an exchange with the wrong reply', fn() => $wrong->getSerial());
+$wrong->close();
+$client->close();
+
 $ctx->close();
 $ctx->close(); // idempotent
 check(!$ctx->isOpen(), 'context closed');

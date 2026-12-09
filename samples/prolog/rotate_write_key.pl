@@ -17,7 +17,7 @@
 
     Guard the replacement key as you guard your licence-signing key. It
     cannot be recovered from the dongle, and a unit rotated to a key you
-    have lost has to come back to be re-provisioned.
+    have lost can still be read, but never written to again.
 */
 
 :- use_module(library(keynub_licdongle)).

@@ -500,6 +500,69 @@ int main(int argc, char **argv) {
     SafeArrayDestroy(data);
     SysFreeString(lic);
 
+    // --- relay, client side (IDongle2) ---------------------------------------------
+    // Programs built against IDongle still get it; the relay is on IDongle2, and
+    // the stand-in answers a request with every byte inverted.
+    {
+        IDongle *old_iface = nullptr;
+        check(SUCCEEDED(d->QueryInterface(IID_IDongle, (void **)&old_iface)) && old_iface != nullptr,
+              "IDongle is still served");
+        if (old_iface != nullptr) {
+            old_iface->Release();
+        }
+        IDongle2 *d2 = nullptr;
+        check(SUCCEEDED(d->QueryInterface(IID_IDongle2, (void **)&d2)) && d2 != nullptr, "IDongle2 is served");
+        ISupportErrorInfo *errors = nullptr;
+        check(SUCCEEDED(d->QueryInterface(IID_ISupportErrorInfo, (void **)&errors)) && errors != nullptr &&
+                  errors->InterfaceSupportsErrorInfo(IID_IDongle2) == S_OK,
+              "rich errors advertised for IDongle2");
+        if (errors != nullptr) {
+            errors->Release();
+        }
+        if (d2 != nullptr) {
+            uint8_t request[128];
+            for (int k = 0; k < 128; k++) {
+                request[k] = (uint8_t)k;
+            }
+            SAFEARRAY *req = bytes(request, sizeof(request));
+            SAFEARRAY *reply = nullptr;
+            expect_ok(d2->RelayForward(req, &reply), "RelayForward");
+            bool inverted = reply != nullptr && length(reply) == 128;
+            for (LONG k = 0; inverted && k < 128; k++) {
+                inverted = byte_at(reply, k) == (uint8_t)(k ^ 0xFF);
+            }
+            check(inverted, "RelayForward reply bytes");
+            if (reply != nullptr) {
+                SafeArrayDestroy(reply);
+                reply = nullptr;
+            }
+            SafeArrayDestroy(req);
+            req = bytes(request, 100);
+            expect_status(d2->RelayForward(req, &reply), LICD_E_INVALID_ARG, "RelayForward of a partial report");
+            SafeArrayDestroy(req);
+
+            // Late binding finds the new member by name, which it can only do
+            // through IDongle2's type information.
+            IDispatch *disp = nullptr;
+            check(SUCCEEDED(d2->QueryInterface(IID_IDispatch, (void **)&disp)) && disp != nullptr, "IDispatch");
+            if (disp != nullptr) {
+                EXCEPINFO ex;
+                VARIANT arg, result;
+                VariantInit(&arg);
+                V_VT(&arg) = VT_ARRAY | VT_UI1;
+                V_ARRAY(&arg) = bytes(request, sizeof(request));
+                expect_ok(invoke(disp, L"RelayForward", DISPATCH_METHOD, &arg, 1, &result, &ex), "late RelayForward");
+                check(V_VT(&result) == (VT_ARRAY | VT_UI1) && length(V_ARRAY(&result)) == 128 &&
+                          byte_at(V_ARRAY(&result), 0) == 0xFF,
+                      "late RelayForward reply");
+                VariantClear(&result);
+                VariantClear(&arg);
+                disp->Release();
+            }
+            d2->Release();
+        }
+    }
+
     // --- close -------------------------------------------------------------------
     expect_ok(d->Close(), "Close");
     expect_ok(d->Close(), "Close twice");

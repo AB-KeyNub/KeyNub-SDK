@@ -158,6 +158,20 @@ impl std::error::Error for Error {}
 /// The result of every fallible operation in this crate.
 pub type Result<T> = std::result::Result<T, Error>;
 
+/// Lets a relay exchange pass a failed [`Dongle::relay`] on with `?`:
+/// [`Status::Timeout`] becomes [`std::io::ErrorKind::TimedOut`], anything else
+/// [`std::io::ErrorKind::Other`].
+impl From<Error> for std::io::Error {
+    fn from(e: Error) -> Self {
+        let kind = if e.status == Status::Timeout {
+            std::io::ErrorKind::TimedOut
+        } else {
+            std::io::ErrorKind::Other
+        };
+        std::io::Error::new(kind, e)
+    }
+}
+
 // ============================================================================
 // Plain data
 // ============================================================================
@@ -302,6 +316,62 @@ unsafe extern "C" fn progress_trampoline(done: u32, total: u32, user: *mut c_voi
     }
 }
 
+/// The largest relay request or reply, in bytes.
+pub const RELAY_MAX: usize = sys::LICD_RELAY_MAX;
+
+/// The exchange of a [`RelayedDongle`] and the error it last returned.
+struct RelayBridge<'a> {
+    exchange: Box<dyn FnMut(&[u8]) -> std::io::Result<Vec<u8>> + 'a>,
+    last_error: Option<std::io::Error>,
+}
+
+unsafe extern "C" fn relay_trampoline(
+    request: *const u8,
+    request_len: usize,
+    response: *mut u8,
+    response_cap: usize,
+    response_len: *mut usize,
+    user: *mut c_void,
+) -> c_int {
+    let bridge = &mut *(user as *mut RelayBridge);
+    let request = core::slice::from_raw_parts(request, request_len);
+    // Unwinding across an "extern C" frame is undefined behaviour, so a panic is
+    // caught here and reported as an I/O failure.
+    let result = match catch_unwind(AssertUnwindSafe(|| (bridge.exchange)(request))) {
+        Ok(result) => result,
+        Err(_) => Err(std::io::Error::new(
+            std::io::ErrorKind::Other,
+            "the relay exchange panicked",
+        )),
+    };
+    let result = result.and_then(|reply| {
+        if reply.len() > response_cap {
+            Err(std::io::Error::new(
+                std::io::ErrorKind::Other,
+                format!("the relay reply of {} bytes exceeds RELAY_MAX", reply.len()),
+            ))
+        } else {
+            Ok(reply)
+        }
+    });
+    match result {
+        Ok(reply) => {
+            core::ptr::copy_nonoverlapping(reply.as_ptr(), response, reply.len());
+            *response_len = reply.len();
+            sys::LICD_OK
+        }
+        Err(e) => {
+            let status = if e.kind() == std::io::ErrorKind::TimedOut {
+                sys::LICD_E_TIMEOUT
+            } else {
+                sys::LICD_E_IO
+            };
+            bridge.last_error = Some(e);
+            status
+        }
+    }
+}
+
 // ============================================================================
 // Context
 // ============================================================================
@@ -426,6 +496,46 @@ impl Context {
         Ok(unsafe { Dongle::from_raw(self, dev) })
     }
 
+    /// The server side of a relay: opens a dongle attached to another machine.
+    ///
+    /// Every message to it goes to `exchange`, which carries it to your
+    /// application on the customer's machine (where [`Dongle::relay`] hands it to
+    /// the dongle) and returns the reply. Use the result like a local dongle:
+    /// `verify_genuine`, `open_session`, `authorize_write`, `write_record`. Check
+    /// the serial `verify_genuine` reports against your own records before you
+    /// write.
+    ///
+    /// An error of kind [`std::io::ErrorKind::TimedOut`] from `exchange` fails the
+    /// call with [`Status::Timeout`], any other error or a panic with
+    /// [`Status::Io`]; [`RelayedDongle::take_relay_error`] returns the error itself.
+    pub fn open_relayed<'a, F>(&'a self, exchange: F) -> Result<RelayedDongle<'a>>
+    where
+        F: FnMut(&[u8]) -> std::io::Result<Vec<u8>> + 'a,
+    {
+        let bridge: Box<RelayBridge<'a>> = Box::new(RelayBridge {
+            exchange: Box::new(exchange),
+            last_error: None,
+        });
+        let bridge = unsafe { NonNull::new_unchecked(Box::into_raw(bridge)) };
+        let mut dev: *mut sys::licd_device = core::ptr::null_mut();
+        let rc = unsafe {
+            sys::licd_open_relayed(
+                self.ptr.as_ptr(),
+                Some(relay_trampoline),
+                bridge.as_ptr() as *mut c_void,
+                &mut dev,
+            )
+        };
+        if let Err(e) = self.check(rc, "licd_open_relayed") {
+            drop(unsafe { Box::from_raw(bridge.as_ptr()) });
+            return Err(e);
+        }
+        Ok(RelayedDongle {
+            dongle: core::mem::ManuallyDrop::new(unsafe { Dongle::from_raw(self, dev) }),
+            bridge,
+        })
+    }
+
     /// Adopts a device opened through the C ABI directly.
     ///
     /// Lets an existing codebase move to this crate a function at a time, and is
@@ -543,6 +653,68 @@ impl<'ctx> Dongle<'ctx> {
 impl Drop for Dongle<'_> {
     fn drop(&mut self) {
         unsafe { sys::licd_close(self.ptr.as_ptr()) };
+    }
+}
+
+impl Dongle<'_> {
+    /// The client side of a relay: passes one request from your licence server to
+    /// this dongle and returns the dongle's reply.
+    ///
+    /// A request that is not exactly one complete message is refused with
+    /// [`Status::InvalidArgument`] before it reaches the dongle. This ends any
+    /// session open on this dongle; open a new one once the server has finished.
+    pub fn relay(&self, request: &[u8]) -> Result<Vec<u8>> {
+        let mut response = vec![0u8; RELAY_MAX];
+        let mut len: usize = 0;
+        let rc = unsafe {
+            sys::licd_relay_forward(
+                self.ptr.as_ptr(),
+                request.as_ptr(),
+                request.len(),
+                response.as_mut_ptr(),
+                response.len(),
+                &mut len,
+            )
+        };
+        self.ctx.check(rc, "licd_relay_forward")?;
+        response.truncate(len);
+        Ok(response)
+    }
+}
+
+/// A dongle attached to another machine, from [`Context::open_relayed`].
+///
+/// Dereferences to [`Dongle`], so every dongle call works on it. It stays on
+/// the thread that opened it, because its exchange runs there.
+pub struct RelayedDongle<'a> {
+    dongle: core::mem::ManuallyDrop<Dongle<'a>>,
+    bridge: NonNull<RelayBridge<'a>>,
+}
+
+impl RelayedDongle<'_> {
+    /// The error the exchange last returned, taken out; `None` when there is none.
+    pub fn take_relay_error(&self) -> Option<std::io::Error> {
+        // The bridge is reached only from this thread (RelayedDongle is neither
+        // Send nor Sync) and never while the exchange is running.
+        unsafe { (*self.bridge.as_ptr()).last_error.take() }
+    }
+}
+
+impl<'a> core::ops::Deref for RelayedDongle<'a> {
+    type Target = Dongle<'a>;
+    fn deref(&self) -> &Dongle<'a> {
+        &self.dongle
+    }
+}
+
+impl Drop for RelayedDongle<'_> {
+    fn drop(&mut self) {
+        // Close the dongle first, so the native handle can no longer call the
+        // exchange, then free the exchange.
+        unsafe {
+            core::mem::ManuallyDrop::drop(&mut self.dongle);
+            drop(Box::from_raw(self.bridge.as_ptr()));
+        }
     }
 }
 

@@ -1,6 +1,6 @@
 # Version file for find_package(keynub_licdongle <version>). Compatible within
 # the same major version; the API is a stable C ABI across minor releases.
-set(PACKAGE_VERSION "1.1.1")
+set(PACKAGE_VERSION "1.2.0")
 
 if(PACKAGE_FIND_VERSION VERSION_GREATER PACKAGE_VERSION)
     set(PACKAGE_VERSION_COMPATIBLE FALSE)

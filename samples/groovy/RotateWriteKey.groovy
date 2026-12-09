@@ -16,8 +16,8 @@
 //
 // The replacement key is worth what your licence-signing key is worth. It
 // cannot be recovered from the dongle, and a unit rotated to a key you have
-// lost has to come back to be re-provisioned.
-@Grab('com.keynub:keynub-licdongle:1.1.1')
+// lost can still be read, but never written to again.
+@Grab('com.keynub:keynub-licdongle:1.2.0')
 import com.keynub.licdongle.Dongle
 import com.keynub.licdongle.LicenseDongleContext
 import com.keynub.licdongle.LicenseDongleException

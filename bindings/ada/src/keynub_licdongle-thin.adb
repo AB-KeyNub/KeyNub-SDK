@@ -180,6 +180,13 @@ package body KeyNub_LicDongle.Thin is
          Table.Free_Buffer       := B_Free_Buffer (Handle, "licd_free_buffer", Path);
          Table.Strerror          := B_Strerror (Handle, "licd_strerror", Path);
          Table.Error_Detail      := B_Error_Detail (Handle, "licd_error_detail", Path);
+         declare
+            function To_Open_Relayed is new Ada.Unchecked_Conversion (System.Address, Open_Relayed_Fn);
+            function To_Relay_Forward is new Ada.Unchecked_Conversion (System.Address, Relay_Forward_Fn);
+         begin
+            Table.Open_Relayed  := To_Open_Relayed (OS.Symbol (Handle, "licd_open_relayed"));
+            Table.Relay_Forward := To_Relay_Forward (OS.Symbol (Handle, "licd_relay_forward"));
+         end;
          Loaded := new String'(Path);
          Bound := True;
          return Table'Access;

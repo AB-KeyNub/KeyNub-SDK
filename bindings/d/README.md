@@ -20,7 +20,7 @@ Windows, Linux and macOS.
 ## Setup
 
 ```sdl
-dependency "keynub-licdongle" version="~>1.1.1-d"
+dependency "keynub-licdongle" version="~>1.2.0-d"
 ```
 
 The `-d` prerelease tag carries this first release; from the next SDK release
@@ -63,6 +63,9 @@ so the dongle is accessible without root.
   accidentally empty name must not wipe the dongle.
 - Records are transferred in one call; the flat API has no progress
   reporting.
+- `d.relay(request)` passes one request from your licence server to the
+  dongle and returns the reply (at most `relayMax`, 4416 bytes). It ends the
+  session the dongle had open.
 
 > Read [`docs/integration-security.md`](https://github.com/AB-KeyNub/KeyNub-SDK/blob/master/docs/integration-security.md)
 > before writing the check. `if (!d.isGenuine()) exit(1);` is one conditional

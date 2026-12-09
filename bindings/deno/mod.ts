@@ -25,9 +25,10 @@ import {
   FLAG_WRITE_AUTH_ROTATED,
   NAME_SIZE,
   PATH_SIZE,
+  RELAY_MAX,
   SERIAL_SIZE,
 } from "./src/flat.ts";
-import { loadApi } from "./src/library.ts";
+import { LibraryError, loadApi, loadedLibraryPath } from "./src/library.ts";
 
 export {
   LIBRARY_ENVIRONMENT_VARIABLE,
@@ -38,9 +39,10 @@ export {
   loadedLibraryPath,
   setLibraryPath,
 } from "./src/library.ts";
+export { RELAY_MAX } from "./src/flat.ts";
 
 /** The package version. */
-export const VERSION = "1.1.1";
+export const VERSION = "1.2.0";
 
 /** The SDK's status codes (`licd_status`). */
 export enum Status {
@@ -464,6 +466,27 @@ export class Dongle implements Disposable {
       "licdf_app_decrypt",
       (data, capacity, outLength) => api.licdf_app_decrypt(this.#handle, input, length, data, capacity, outLength),
     );
+  }
+
+  /**
+   * Passes one request from your licence server to this dongle and returns the
+   * reply to send back; the server writes to the dongle this way while its
+   * write-auth key stays on the server. A request that is not one complete
+   * message throws `Status.InvalidArg`. This ends the session this dongle had
+   * open; open a new one afterwards.
+   */
+  relay(request: Uint8Array): Uint8Array {
+    const forward = loadApi().licdf_relay_forward;
+    if (!forward) {
+      throw new LibraryError(`the KeyNub library ${loadedLibraryPath()} does not export licdf_relay_forward`);
+    }
+    const reply = new Uint8Array(RELAY_MAX);
+    const length = new Int32Array(1);
+    this.#check(
+      "licdf_relay_forward",
+      forward(this.#handle, dataOf(request), lengthOf(request), reply, RELAY_MAX, length),
+    );
+    return reply.slice(0, length[0]);
   }
 
   /** Diagnostic detail for the most recent failure on this dongle; may be empty. */

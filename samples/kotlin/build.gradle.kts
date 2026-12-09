@@ -17,7 +17,7 @@ kotlin {
 }
 
 dependencies {
-    implementation("com.keynub:keynub-licdongle-kotlin:1.1.1")
+    implementation("com.keynub:keynub-licdongle-kotlin:1.2.0")
 }
 
 for ((task, main) in listOf("verifyAndRead" to "VerifyAndReadKt", "rotateWriteKey" to "RotateWriteKeyKt")) {

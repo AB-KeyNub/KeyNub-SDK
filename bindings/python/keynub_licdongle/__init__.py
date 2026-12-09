@@ -14,7 +14,7 @@ crypto logic in Python). Driverless on Windows, Linux, and macOS.
 
 from __future__ import annotations
 
-from ._core import Dongle, LicenseDongleContext, ProgressCallback, Session
+from ._core import Dongle, LicenseDongleContext, ProgressCallback, RelayExchange, Session
 from ._errors import (
     CertificateInvalidError,
     DeviceNotFoundError,
@@ -28,13 +28,14 @@ from ._errors import (
 )
 from ._models import DeviceInfo, DongleInfo, GenuineResult, LogLevel, RecordInfo, Scope, TransferProgress
 
-__version__ = "1.0.0"
+__version__ = "1.2.0"
 
 __all__ = [
     "LicenseDongleContext",
     "Dongle",
     "Session",
     "ProgressCallback",
+    "RelayExchange",
     "Scope",
     "LogLevel",
     "DeviceInfo",

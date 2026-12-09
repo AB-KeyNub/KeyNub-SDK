@@ -29,12 +29,15 @@ Status :: enum i32 {
 }
 
 // Library_Error reports that the native library could not be loaded
-// (`.Load_Failed`), or that `set_library_path` named a different file after
-// one was loaded (`.Already_Loaded`). `library_error_detail` returns the text.
+// (`.Load_Failed`), that `set_library_path` named a different file after
+// one was loaded (`.Already_Loaded`), or that the loaded library does not
+// export the function a call needs (`.Missing_Function`).
+// `library_error_detail` returns the text.
 Library_Error :: enum i32 {
 	None,
 	Load_Failed,
 	Already_Loaded,
+	Missing_Function,
 }
 
 // Error is what every call that can fail returns: nil on success, a `Status`

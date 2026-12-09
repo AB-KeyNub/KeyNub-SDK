@@ -26,7 +26,12 @@
     "licdf_counter_read" "licdf_counter_increment"
     "licdf_app_encrypt" "licdf_app_decrypt"
     "licdf_strerror" "licdf_last_error")
-  "Every function of the flat API.")
+  "The functions of the flat API a library must export to load.")
+
+(defparameter *optional-function-names*
+  '("licdf_relay_forward")
+  "Functions taken when the library exports them: a library without them still
+loads, and calling one signals LICDONGLE-LIBRARY-ERROR then.")
 
 (defun library-basename ()
   "The library's file name on this operating system."
@@ -125,11 +130,15 @@ reason it cannot be used."
   (handler-case
       (let ((library (cffi:load-foreign-library path))
             (table (make-hash-table :test #'equal)))
-        (dolist (name *function-names* table)
+        (dolist (name *function-names*)
           (let ((pointer (cffi:foreign-symbol-pointer name :library library)))
             (if pointer
                 (setf (gethash name table) pointer)
-                (return (format nil "does not export ~a" name))))))
+                (return-from try-load (format nil "does not export ~a" name)))))
+        (dolist (name *optional-function-names* table)
+          (let ((pointer (cffi:foreign-symbol-pointer name :library library)))
+            (when pointer
+              (setf (gethash name table) pointer)))))
     (error (e)
       (remove #\Newline (princ-to-string e)))))
 
@@ -149,7 +158,8 @@ reason it cannot be used."
   (let ((table (or *api*
                    (with-lock (*lock*)
                      (or *api* (setf *api* (load-library)))))))
-    (gethash name table)))
+    (or (gethash name table)
+        (library-error "the KeyNub library ~a does not export ~a" *loaded-path* name))))
 
 (defmacro flat-call (name &rest arguments)
   "Calls the flat API function NAME (a string) with ARGUMENTS, given as

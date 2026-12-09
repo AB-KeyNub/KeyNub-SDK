@@ -361,6 +361,46 @@ function Test-SessionLifetime {
     Disconnect-KeyNubDongle -Dongle $d
 }
 
+function Test-Relay {
+    # The stand-in answers a request with every byte inverted, and a relayed
+    # dongle sends one fixed request through its exchange per call.
+    $client = Connect-KeyNubDongle
+    try {
+        $request = [byte[]](0..127)
+        $inverted = [byte[]]($request | ForEach-Object { 255 - $_ })
+        $reply = Invoke-KeyNubRelay -Dongle $client -Request $request
+        Check ($reply -is [byte[]]) 'Invoke-KeyNubRelay returns a byte array'
+        Check (Same $reply $inverted) 'the reply is the inverted request'
+        Fails { Invoke-KeyNubRelay -Dongle $client -Request ([byte[]]::new(100)) } $LicdException 'InvalidArgument' 'a partial message' | Out-Null
+
+        $session = Open-KeyNubSession -Dongle $client
+        Invoke-KeyNubRelay $client $request | Out-Null
+        Check $session.IsClosed 'a relay ends the client session'
+
+        $script:RelayClient = $client
+        $server = Connect-KeyNubDongle -Exchange { param($r) Invoke-KeyNubRelay -Dongle $script:RelayClient -Request $r }
+        Check ((Get-KeyNubDongleInfo -Dongle $server).ProtocolVersion -eq [version]'1.0') 'info through the relay'
+        Check ($server.GetSerial() -eq $Serial) 'serial through the relay'
+        Disconnect-KeyNubDongle -Dongle $server
+
+        $down = Connect-KeyNubDongle -Exchange { throw 'link down' }
+        $err = Fails { Get-KeyNubDongleInfo -Dongle $down } $LicdException 'Io' 'an exchange that throws'
+        Check ($null -ne $down.LastRelayError) 'the exchange error is kept'
+        Disconnect-KeyNubDongle -Dongle $down
+
+        $slow = Connect-KeyNubDongle -Exchange { throw [System.TimeoutException]::new('no reply') }
+        $err = Fails { Get-KeyNubDongleInfo -Dongle $slow } $LicdException 'Timeout' 'an exchange that times out'
+        Check ($err.CategoryInfo.Category -eq 'OperationTimeout') 'a timeout is OperationTimeout'
+        Disconnect-KeyNubDongle -Dongle $slow
+
+        $wrong = Connect-KeyNubDongle -Exchange { param($r) , $r }
+        Fails { Get-KeyNubDongleInfo -Dongle $wrong } $LicdException 'Protocol' 'an exchange with the wrong reply' | Out-Null
+        Disconnect-KeyNubDongle -Dongle $wrong
+    } finally {
+        Disconnect-KeyNubDongle -Dongle $client
+    }
+}
+
 function Test-TrustRoot {
     $d = Connect-KeyNubDongle
     try {
@@ -400,6 +440,7 @@ try {
     Test-Protect
     Test-Rotation
     Test-SessionLifetime
+    Test-Relay
     Test-TrustRoot
 
     # The module can be removed and imported again in the same process.
@@ -409,7 +450,7 @@ try {
     Check (@(Get-KeyNubDongle).Count -eq 1) 'with a fresh context'
 
     $exported = @((Get-Module KeyNub.LicenseDongle).ExportedFunctions.Keys)
-    Check ($exported.Count -eq 22) "22 commands exported, found $($exported.Count)"
+    Check ($exported.Count -eq 23) "23 commands exported, found $($exported.Count)"
 
     "KeyNub.LicenseDongle: every call passed against the ABI stand-in (PowerShell $($PSVersionTable.PSVersion) $($PSVersionTable.PSEdition))"
 } finally {

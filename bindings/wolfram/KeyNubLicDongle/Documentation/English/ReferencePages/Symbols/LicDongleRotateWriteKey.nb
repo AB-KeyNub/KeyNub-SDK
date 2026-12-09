@@ -7,8 +7,8 @@ Notebook[{Cell[CellGroupData[{Cell["LicDongleRotateWriteKey", "ObjectName",
       "Usage", CellID -> 2077221701], Cell["key is a P-256 private key in \
 PKCS#8 DER form, as a ByteArray. From the next session onward only this key \
 elevates the session.", "Notes", CellID -> 958487682], 
-     Cell["A dongle rotated to a key that is lost has to be re-provisioned; \
-keep the key as you keep your license-signing key.", "Notes", 
+     Cell["A dongle rotated to a key that is lost can still be read, but \
+never written to again; keep the key as you keep your license-signing key.", "Notes",
       CellID -> 539495878], 
      Cell["LicDongleInfo[handle][\"WriteAuthRotated\"] is True afterwards.", 
       "Notes", CellID -> 1462713684], Cell["The call needs the write role; \

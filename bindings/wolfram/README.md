@@ -73,6 +73,9 @@ working directory upwards. A kernel loads the library once;
   closed**: every failure gives `False`.
 - `LicDongleEraseAllRecords` is deliberately separate from
   `LicDongleEraseRecord`: an accidentally empty name must not wipe the dongle.
+- `LicDongleRelay[h, request]` passes one request from your licence server to
+  the dongle and gives the reply (a `ByteArray` of at most 4416 bytes). It ends
+  the session the handle had open.
 
 > Read [`docs/integration-security.md`](https://github.com/AB-KeyNub/KeyNub-SDK/blob/master/docs/integration-security.md)
 > before writing the check. `If[!LicDongleGenuineQ[h], Abort[]]` is one line to

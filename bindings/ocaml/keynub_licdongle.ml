@@ -75,6 +75,9 @@ type api = {
   app_decrypt : int -> char ptr -> int -> char ptr -> int -> int ptr -> int;
   strerror : int -> char ptr -> int -> int;
   last_error : int -> char ptr -> int -> int;
+  relay_forward : (int -> char ptr -> int -> char ptr -> int -> int ptr -> int) option;
+      (* None when the library does not export licdf_relay_forward; such a
+         library still loads *)
 }
 
 let bind path lib =
@@ -112,6 +115,10 @@ let bind path lib =
     app_decrypt = f "licdf_app_decrypt" (i @-> b @-> i @-> b @-> i @-> p @-> returning i);
     strerror = f "licdf_strerror" (i @-> b @-> i @-> returning i);
     last_error = f "licdf_last_error" (i @-> b @-> i @-> returning i);
+    relay_forward =
+      (try Some (foreign ~from:lib "licdf_relay_forward"
+                   (i @-> b @-> i @-> b @-> i @-> p @-> returning i))
+       with Dl.DL_error _ -> None);
   }
 
 let chosen : string option ref = ref None
@@ -392,3 +399,18 @@ let app_decrypt h packed =
   let a = api () in
   let p, n = bytes_arg packed in
   read_bytes ~h "licdf_app_decrypt" (fun buf cap len -> a.app_decrypt h p n buf cap len)
+
+let relay_max = 4416
+
+let relay h request =
+  let a = api () in
+  match a.relay_forward with
+  | None ->
+    let path = match !loaded with Some (lp, _) -> lp | None -> "the KeyNub library" in
+    raise (Library_error (path ^ " does not export licdf_relay_forward"))
+  | Some forward ->
+    let p, n = bytes_arg request in
+    let buf = buffer relay_max in
+    let len = allocate int 0 in
+    check ~h "licdf_relay_forward" (forward h p n buf relay_max len);
+    string_from_ptr buf ~length:!@len

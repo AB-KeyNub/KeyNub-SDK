@@ -16,7 +16,7 @@ use v6.d;
 #
 # The replacement key is worth what your licence-signing key is worth. It
 # cannot be recovered from the dongle, and a unit rotated to a key you have
-# lost has to come back to be re-provisioned.
+# lost can still be read, but never written to again.
 #
 # In your own project, after `zef install KeyNub::LicDongle`, drop the `use lib` line.
 use lib $?FILE.IO.parent.parent.parent.add('bindings').add('raku').add('lib').absolute;

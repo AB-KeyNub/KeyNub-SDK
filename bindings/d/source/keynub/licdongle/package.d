@@ -4,6 +4,7 @@
 /// library loaded at run time (`keynub.licdongle.library`); nothing is linked.
 module keynub.licdongle;
 
+public import keynub.licdongle.flat : relayMax;
 public import keynub.licdongle.library : LibraryException, libraryEnvironmentVariable,
     libraryPath, loadedLibraryPath, setLibraryPath;
 
@@ -449,6 +450,24 @@ struct Dongle
         auto a = api;
         return readBytes("licdf_app_decrypt", (ubyte* data, int capacity, int* length) =>
                 a.appDecrypt(handle_, ptrOf(packed), lengthOf(packed), data, capacity, length));
+    }
+
+    /// Passes one request from your licence server to this dongle and returns
+    /// the reply to send back; the server writes to the dongle this way while
+    /// its write-auth key stays on the server. A request that is not one
+    /// complete message throws with `Status.invalidArg`. This ends the session
+    /// the dongle had open; open a new one afterwards.
+    ubyte[] relay(const(ubyte)[] request)
+    {
+        auto a = api;
+        if (a.relayForward is null)
+            throw new LibraryException("the KeyNub library " ~ loadedLibraryPath()
+                    ~ " does not export licdf_relay_forward");
+        auto data = new ubyte[relayMax];
+        int length;
+        check("licdf_relay_forward", handle_, a.relayForward(handle_, ptrOf(request),
+                lengthOf(request), data.ptr, relayMax, &length));
+        return data[0 .. length];
     }
 
     /// Diagnostic detail for the most recent failure on this dongle; may be empty.

@@ -4,6 +4,7 @@
 /// library is loaded at run time, see [LicDongleLibrary].
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:ffi';
 import 'dart:typed_data';
@@ -176,6 +177,13 @@ class RecordInfo {
 /// unwound.
 typedef ProgressCallback = bool Function(int done, int total);
 
+/// The largest relay request or reply, in bytes.
+const int relayMax = 4416;
+
+/// Carries one relay request to the customer's machine and returns the reply
+/// (see [Context.openRelayed]).
+typedef RelayExchange = List<int> Function(Uint8List request);
+
 LicenseDongleError _fail(Api api, int rc, String operation, Pointer<Void> ctx) {
   final detail = ctx == nullptr
       ? ''
@@ -312,6 +320,39 @@ class Context {
     }
   }
 
+  /// The server side of a relay: opens a dongle attached to another machine.
+  /// Every message to it goes to [exchange], which carries it to your
+  /// application on the customer's machine (where [Dongle.relay] hands it to
+  /// the dongle) and returns the reply, synchronously. Use the result like a
+  /// local dongle: [Dongle.verifyGenuine], [Dongle.openSession],
+  /// [Session.authorizeWrite], [Session.writeRecord]. Check the serial
+  /// [Dongle.verifyGenuine] reports against your own records before you write.
+  ///
+  /// A [TimeoutException] thrown by [exchange] fails the call with
+  /// [Status.timeout], anything else with [Status.io]; [Dongle.lastRelayError]
+  /// holds what was thrown.
+  Dongle openRelayed(RelayExchange exchange) {
+    final ctx = _ctx;
+    final openRelayed = _api.openRelayed;
+    if (openRelayed == null) {
+      throw LicenseDongleError(Status.notImplemented.code, 'licd_open_relayed',
+          'the native library is older than the relay');
+    }
+    final bridge = _RelayBridge(exchange);
+    final out = calloc<Pointer<Void>>();
+    try {
+      final rc = openRelayed(ctx, bridge.callable.nativeFunction, nullptr, out);
+      if (rc != 0) {
+        bridge.callable.close();
+        _check(_api, rc, 'licd_open_relayed', ctx);
+      }
+      final dongle = Dongle._(this, _api, out.value).._relay = bridge;
+      return _register(dongle);
+    } finally {
+      calloc.free(out);
+    }
+  }
+
   Dongle _register(Dongle d) {
     _dongles.add(d);
     return d;
@@ -342,12 +383,55 @@ class Dongle {
 
   Pointer<Void> get _ctx => context._handle;
 
+  // For a dongle from Context.openRelayed: the exchange, which the native
+  // handle calls until it is closed.
+  _RelayBridge? _relay;
+
+  /// For a dongle from [Context.openRelayed]: what the exchange last threw, or
+  /// `null`.
+  Object? get lastRelayError => _relay?.error;
+
   /// Releases the dongle. Safe to call more than once.
   void close() {
     if (_handle != nullptr) {
       _api.close(_handle);
       _handle = nullptr;
       context._forget(this);
+      // Only after the close: the native handle calls the exchange until then.
+      _relay?.callable.close();
+      _relay = null;
+    }
+  }
+
+  /// The client side of a relay: passes one request from your licence server
+  /// to this dongle and returns the dongle's reply. A request that is not
+  /// exactly one complete message is refused with [Status.invalidArgument]
+  /// before it reaches the dongle. This ends any session open on this dongle;
+  /// open a new one once the server has finished.
+  Uint8List relay(List<int> request) {
+    final dev = _dev;
+    final relayForward = _api.relayForward;
+    if (relayForward == null) {
+      throw LicenseDongleError(Status.notImplemented.code, 'licd_relay_forward',
+          'the native library is older than the relay');
+    }
+    final bytes = _bytes(request, 'request');
+    final req = calloc<Uint8>(bytes.isEmpty ? 1 : bytes.length);
+    final rsp = calloc<Uint8>(relayMax);
+    final len = calloc<Size>();
+    try {
+      req.asTypedList(bytes.isEmpty ? 1 : bytes.length).setAll(0, bytes);
+      _check(
+          _api,
+          relayForward(dev, bytes.isEmpty ? nullptr : req, bytes.length, rsp,
+              relayMax, len),
+          'licd_relay_forward',
+          _ctx);
+      return Uint8List.fromList(rsp.asTypedList(len.value));
+    } finally {
+      calloc.free(req);
+      calloc.free(rsp);
+      calloc.free(len);
     }
   }
 
@@ -725,5 +809,38 @@ class _ProgressBridge {
   void rethrowIfFailed() {
     final e = error;
     if (e != null) Error.throwWithStackTrace(e, trace!);
+  }
+}
+
+/// Carries a [RelayExchange] across the C boundary as a [NativeCallable] that
+/// lives as long as the relayed dongle. What the exchange throws is kept and
+/// reported to the SDK as a status.
+class _RelayBridge {
+  _RelayBridge(this.exchange) {
+    callable = NativeCallable<RelayN>.isolateLocal(_call,
+        exceptionalReturn: -4); // Status.io
+  }
+
+  final RelayExchange exchange;
+  late final NativeCallable<RelayN> callable;
+  Object? error;
+
+  int _call(Pointer<Uint8> request, int requestLen, Pointer<Uint8> response,
+      int responseCap, Pointer<Size> responseLen, Pointer<Void> user) {
+    try {
+      final req = Uint8List.fromList(
+          requestLen == 0 ? const <int>[] : request.asTypedList(requestLen));
+      final reply = exchange(req);
+      if (reply.length > responseCap) {
+        throw StateError(
+            'the relay reply of ${reply.length} bytes exceeds relayMax');
+      }
+      if (reply.isNotEmpty) response.asTypedList(reply.length).setAll(0, reply);
+      responseLen.value = reply.length;
+      return Status.ok.code;
+    } catch (e) {
+      error = e;
+      return e is TimeoutException ? Status.timeout.code : Status.io.code;
+    }
   }
 }

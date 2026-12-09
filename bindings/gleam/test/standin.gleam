@@ -305,6 +305,41 @@ pub fn main() -> Nil {
       "write with the new key",
     )
   let assert Ok(Nil) = licdongle.session_close(d)
+
+  // Relay, client side: the stand-in answers with every byte inverted, so
+  // this pins what crosses the boundary in both directions.
+  let f = f + check(licdongle.relay_max == 4416, "relay size")
+  let request = bytes(count_up(0, 127))
+  let inverted =
+    bytes(
+      list.map(count_up(0, 127), fn(k) { int.bitwise_exclusive_or(k, 0xFF) }),
+    )
+  let f = case licdongle.relay(d, request) {
+    // The keynub_licdongle package this build resolved has no relay/2.
+    Error(licdongle.LibraryError(message)) -> {
+      io.println("  SKIP  relay: " <> message)
+      f
+    }
+    reply -> {
+      let f = f + check(reply == Ok(inverted), "relay reply bytes")
+      let f =
+        f
+        + fails(
+          licdongle.relay(d, bytes(count_up(0, 99))),
+          licdongle.InvalidArg,
+          "relay request not whole reports",
+        )
+      let assert Ok(Nil) = licdongle.session_open(d)
+      let assert Ok(_) = licdongle.relay(d, request)
+      f
+      + fails(
+        licdongle.records(d),
+        licdongle.SessionExpired,
+        "relay ends the session",
+      )
+    }
+  }
+
   let assert Ok(Nil) = licdongle.close(d)
   let f =
     f + fails(licdongle.serial(d), licdongle.InvalidArg, "serial after close")

@@ -431,6 +431,84 @@ procedure Test_Stub is
       Close (Ctx);
    end Test_Progress;
 
+   --  The stand-in answers a request with every byte inverted, and a relayed
+   --  dongle sends one fixed request through its exchange per call.
+   procedure Test_Relay is
+      Ctx : aliased Context;
+      Client, Server : Dongle;
+
+      function Forward (Request : Bytes) return Bytes is (Relay (Client, Request));
+      function Echo (Request : Bytes) return Bytes is (Request);
+      Link_Down : exception;
+      function Fail_Link (Request : Bytes) return Bytes is
+      begin
+         raise Link_Down with "link down";
+         return Request;
+      end Fail_Link;
+      function Too_Slow (Request : Bytes) return Bytes is
+      begin
+         raise Relay_Timeout with "no reply";
+         return Request;
+      end Too_Slow;
+
+      Request : Bytes (1 .. 128);
+      Inverted : Bytes (1 .. 128);
+   begin
+      Create (Ctx);
+      Open (Ctx, Client);
+      for I in Request'Range loop
+         Request (I) := Ada.Streams.Stream_Element (I - 1);
+         Inverted (I) := not Request (I);
+      end loop;
+      Check (Relay (Client, Request) = Inverted, "relay inverts");
+      declare
+         procedure Partial is
+            B : constant Bytes := Relay (Client, Request (1 .. 100));
+            pragma Unreferenced (B);
+         begin
+            null;
+         end Partial;
+         procedure Run is new Expect (Partial);
+      begin
+         Run (License_Dongle_Error'Identity, "a partial message");
+         Check (Last_Status = Invalid_Argument, "a partial message: Invalid_Argument");
+      end;
+
+      Open_Relayed (Ctx, Server, Forward'Unrestricted_Access);
+      Check (Serial (Server) = Serial_Text, "serial through the relay");
+      Check (Last_Relay_Error (Server) = "", "no relay error");
+      Close (Server);
+
+      Open_Relayed (Ctx, Server, Fail_Link'Unrestricted_Access);
+      declare
+         procedure Get is
+            S : constant String := Serial (Server);
+            pragma Unreferenced (S);
+         begin
+            null;
+         end Get;
+         procedure Run is new Expect (Get);
+      begin
+         Run (License_Dongle_Error'Identity, "an exchange that raises");
+         Check (Last_Status = IO_Error, "an exchange that raises: IO_Error");
+         Check (Index (To_Unbounded_String (Last_Relay_Error (Server)), "link down") > 0,
+                "the exchange error is kept");
+         Close (Server);
+
+         Open_Relayed (Ctx, Server, Too_Slow'Unrestricted_Access);
+         Run (License_Dongle_Error'Identity, "an exchange that times out");
+         Check (Last_Status = Timeout, "an exchange that times out: Timeout");
+         Close (Server);
+
+         Open_Relayed (Ctx, Server, Echo'Unrestricted_Access);
+         Run (License_Dongle_Error'Identity, "an exchange with the wrong reply");
+         Check (Last_Status = Protocol_Error, "the wrong reply: Protocol_Error");
+         Close (Server);
+      end;
+      Close (Client);
+      Close (Ctx);
+   end Test_Relay;
+
 begin
    declare
       Lib : constant String := Ada.Environment_Variables.Value ("KEYNUB_LICDONGLE_LIBRARY", "");
@@ -449,6 +527,7 @@ begin
    Test_Records;
    Test_Rotation;
    Test_Progress;
+   Test_Relay;
    if Failures = 0 then
       Put_Line ("keynub_licdongle: every call passed against the ABI stand-in");
    else

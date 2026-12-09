@@ -135,6 +135,27 @@ licd_open = _decl("licd_open", c_int, [c_void_p, c_char_p, POINTER(c_void_p)])
 licd_open_path = _decl("licd_open_path", c_int, [c_void_p, c_char_p, POINTER(c_void_p)])
 licd_close = _decl("licd_close", None, [c_void_p])
 
+
+def _decl_optional(name, restype, argtypes):
+    """Like _decl, but None when the loaded library does not export ``name``."""
+    try:
+        return _decl(name, restype, argtypes)
+    except AttributeError:
+        return None
+
+
+# Relay (licd_open_relayed / licd_relay_forward). Optional, so that the package
+# still imports against a native library built before these calls existed; the
+# methods that use them say so when they are missing.
+RELAY_MAX = 4416  # LICD_RELAY_MAX
+RELAY_CB = ctypes.CFUNCTYPE(c_int, POINTER(c_uint8), c_size_t, POINTER(c_uint8), c_size_t,
+                            POINTER(c_size_t), c_void_p)
+licd_open_relayed = _decl_optional(
+    "licd_open_relayed", c_int, [c_void_p, RELAY_CB, c_void_p, POINTER(c_void_p)])
+licd_relay_forward = _decl_optional(
+    "licd_relay_forward", c_int,
+    [c_void_p, c_char_p, c_size_t, c_void_p, c_size_t, POINTER(c_size_t)])
+
 licd_get_info = _decl("licd_get_info", c_int, [c_void_p, POINTER(LicdInfo)])
 licd_get_serial = _decl("licd_get_serial", c_int, [c_void_p, c_char_p, c_size_t])
 

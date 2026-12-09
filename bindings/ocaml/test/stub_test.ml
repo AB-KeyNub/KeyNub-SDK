@@ -164,6 +164,19 @@ let () =
   write_record d "lic" "new-key-writes";
   check (read_record d "lic" = "new-key-writes") "the new key writes";
   session_close d;
+
+  (* Relay, client side: the stand-in answers with every byte inverted, so this
+     pins what crosses the boundary in both directions. *)
+  check (relay_max = 4416) "relay size";
+  let request = String.init 128 Char.chr in
+  check (relay d request = String.map (fun c -> Char.chr (Char.code c lxor 0xFF)) request)
+    "relay reply bytes";
+  fails Invalid_arg "a relay request that is not whole reports"
+    (fun () -> relay d (String.sub request 0 100));
+  session_open d;
+  ignore (relay d request);
+  fails Session_expired "relay ends the session" (fun () -> records d);
+
   close d;
   check (match serial d with _ -> false | exception Error _ -> true) "a closed handle refuses calls";
 

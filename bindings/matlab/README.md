@@ -27,8 +27,8 @@ session.close();
 ## Layout
 
 ```
-+keynub/Context.m        enumerate / open / trust root
-+keynub/Dongle.m         getInfo, getSerial, verifyGenuine, isGenuine, openSession
++keynub/Context.m        enumerate / open / openRelayed / trust root
++keynub/Dongle.m         getInfo, getSerial, verifyGenuine, isGenuine, openSession, relay
 +keynub/Session.m        records, counters, appEncrypt/appDecrypt, authorizeWrite
 +keynub/Scope.m          Device | Developer
 +keynub/LicenseCheck.m   Simulink licence gate (matlab.System)
@@ -47,6 +47,11 @@ error rather than a silent truncation.
 Failures are MATLAB errors with stable identifiers — `KeyNub:licdongle:noDevice`,
 `:notGenuine`, `:recordNotFound`, `:writeAuthorizationRequired`, `:cancelled`, one
 per status code — so `catch err; switch err.identifier` works.
+
+Writing to a dongle on another machine: `ctx.openRelayed(exchange)` on your licence
+server returns a `keynub.Dongle` whose messages `exchange(request)` (`uint8`) carries
+to the customer's machine, where `dongle.relay(request)` passes each one to the local
+dongle and returns the reply. `samples/matlab/remote_write.m` runs both halves.
 
 ## Building the gateway
 

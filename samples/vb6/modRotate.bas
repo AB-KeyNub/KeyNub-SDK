@@ -16,8 +16,8 @@ Attribute VB_Name = "modRotate"
 '     C:\Windows\SysWOW64\regsvr32.exe KeyNub.dll
 '
 ' The replacement key is worth what your licence-signing key is worth. It cannot
-' be recovered from the dongle, and a unit rotated to a key you have lost has to
-' come back to be re-provisioned. Do not ship it inside the application.
+' be recovered from the dongle, and a unit rotated to a key you have lost can still
+' be read, but never written to again. Do not ship it inside the application.
 '==============================================================================
 Option Explicit
 

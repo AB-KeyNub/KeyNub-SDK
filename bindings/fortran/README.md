@@ -61,6 +61,9 @@ is standard — but Intel `ifx`, NAG and Cray have not been tried here.
   `licdf_record_erase_all`, deliberately a different call: in Fortran an
   uninitialised `character` variable is blank, and that must not wipe a
   customer's dongle.
+- `keynub_relay(handle, request, reply)` passes one request from your licence
+  server to the dongle and allocates `reply` to the answer (at most
+  `LICDF_RELAY_MAX`, 4416 bytes). It ends the session the handle had open.
 
 ## Where the licence check goes
 

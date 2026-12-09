@@ -331,6 +331,19 @@ pub fn app_decrypt(
   call("app_decrypt", [arg(dongle), arg(packed)])
 }
 
+// ---- relay, client side ----------------------------------------------------------
+
+/// The size of the largest relay request or reply, in bytes.
+pub const relay_max = 4416
+
+/// Passes one request from your licence server to this dongle and returns the
+/// reply to send back; the server writes to the dongle this way while its
+/// write-auth key stays on the server. A request that is not one complete
+/// message returns `InvalidArg`. This ends the session the dongle had open;
+/// open a new one afterwards.
+@external(erlang, "keynub_licdongle_ffi", "relay")
+pub fn relay(dongle: Dongle, request: BitArray) -> Result(BitArray, DongleError)
+
 /// Diagnostic detail for the most recent failure on this dongle; may be empty.
 pub fn last_error_detail(dongle: Dongle) -> String {
   call_value("last_error_detail", [arg(dongle)])

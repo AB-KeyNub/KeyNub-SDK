@@ -143,6 +143,18 @@ class StandInTest {
         check(current.records().size == 1, "closing a stale session leaves the current one open")
         current.close()
         throws<IllegalStateException>("a closed session refuses calls") { current.readCounter(0) }
+
+        // Relay, client side: the stand-in answers with every byte inverted, so this pins what crosses the
+        // boundary in both directions.
+        check(LicDongle.RELAY_MAX == 4416, "relay size")
+        val request = ByteArray(128) { it.toByte() }
+        check(d.relay(request).contentEquals(ByteArray(128) { (it xor 0xFF).toByte() }), "relay reply bytes")
+        fails(Status.InvalidArgument, "relay request not whole reports") { d.relay(request.copyOf(100)) }
+        val relayed = d.openSession()
+        d.relay(request)
+        fails(Status.SessionExpired, "relay ends the session") { relayed.records() }
+        relayed.close()
+
         val orphan = d.openSession()
         d.close()
         d.close()

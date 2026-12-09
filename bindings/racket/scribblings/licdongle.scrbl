@@ -296,3 +296,15 @@ removing the check removes the data.}
 @defproc[(app-decrypt [d dongle?] [packed bytes?]) bytes?]{
 Opens data sealed with @racket[app-encrypt]. Raises @racket[exn:fail:keynub]
 with status @racket['tag-mismatch] when the data was altered.}
+
+@section{Relay, Client Side}
+
+@defthing[relay-max exact-positive-integer?]{
+The largest relay request or reply in bytes: 4416.}
+
+@defproc[(dongle-relay [d dongle?] [request bytes?]) bytes?]{
+Passes one request from your licence server to the dongle and returns the
+reply to send back. The server writes to the dongle this way while its
+write-auth key stays on the server. Raises @racket[exn:fail:keynub] with
+status @racket['invalid-arg] when the request is not one complete message.
+This ends the session the dongle had open; open a new one afterwards.}

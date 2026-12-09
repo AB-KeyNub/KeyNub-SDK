@@ -12,13 +12,38 @@ classdef Dongle < handle
 
     properties (Access = private)
         Handle = uint64(0);
+        RelayState = []; % for a dongle from keynub.Context.openRelayed
+    end
+
+    properties (Dependent)
+        LastRelayError % for a dongle from openRelayed: what the exchange last raised, or []
     end
 
     methods
-        function obj = Dongle(context, nativeHandle)
-            % Called by keynub.Context.open, not directly.
+        function obj = Dongle(context, nativeHandle, relayState)
+            % Called by keynub.Context.open and openRelayed, not directly.
             obj.Context = context;
             obj.Handle = nativeHandle;
+            if nargin > 2
+                obj.RelayState = relayState;
+            end
+        end
+
+        function err = get.LastRelayError(obj)
+            err = [];
+            if ~isempty(obj.RelayState) && isKey(obj.RelayState, 'error')
+                err = obj.RelayState('error');
+            end
+        end
+
+        function reply = relay(obj, request)
+            %RELAY Passes one request from your licence server to this dongle (client side).
+            %   Returns the dongle's reply (uint8). A request that is not exactly
+            %   one complete message is refused with
+            %   KeyNub:licdongle:invalidArgument before it reaches the dongle.
+            %   This ends any session open on this dongle; open a new one once
+            %   the server has finished.
+            reply = keynub.internal.call('relay', obj.checkedHandle(), request);
         end
 
         function delete(obj)

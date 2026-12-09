@@ -79,7 +79,10 @@
   [increment-counter! (-> dongle? int32/c exact-integer?)]
   ;; app-data encryption
   [app-encrypt (-> dongle? scope/c bytes? bytes?)]
-  [app-decrypt (-> dongle? bytes? bytes?)]))
+  [app-decrypt (-> dongle? bytes? bytes?)]
+  ;; relay, client side
+  [relay-max exact-positive-integer?]
+  [dongle-relay (-> dongle? bytes? bytes?)]))
 
 ;; Buffer sizes (LICDF_SERIAL_SIZE, LICDF_DATE_SIZE, LICDF_PATH_SIZE,
 ;; LICDF_ERROR_SIZE), and one for a record name.
@@ -88,6 +91,8 @@
 (define path-size 512)
 (define error-size 256)
 (define name-size 256)
+;; The largest relay request or reply (LICDF_RELAY_MAX).
+(define relay-max 4416)
 
 ;; Bits in the flags value of licdf_get_info.
 (define flag-secure-element-ready #x01)
@@ -407,3 +412,17 @@
   (read-sized d "licdf_app_decrypt"
               (lambda (data capacity)
                 ((flat 'licdf_app_decrypt) handle input input-length data capacity))))
+
+;; ---- relay, client side -------------------------------------------------
+
+;; Passes one request from your licence server to this dongle and returns the
+;; reply to send back; the server writes to the dongle this way while its
+;; write-auth key stays on the server. A request that is not one complete
+;; message raises 'invalid-arg. This ends the session the dongle had open.
+(define (dongle-relay d request)
+  (define handle (dongle-handle d))
+  (define reply (make-bytes relay-max 0))
+  (define-values (rc written)
+    ((flat 'licdf_relay_forward) handle (pointer-of request) (length-of request) reply relay-max))
+  (check "licdf_relay_forward" handle rc)
+  (subbytes reply 0 written))

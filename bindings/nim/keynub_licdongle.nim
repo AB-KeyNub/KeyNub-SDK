@@ -22,7 +22,7 @@
 ## those in a release binary is a beginner exercise. Route something the program
 ## needs through appEncrypt/appDecrypt, so removing the check removes the data.
 
-import std/[strutils, strformat]
+import std/[dynlib, os, strutils, strformat]
 
 const keynubLib* {.strdefine.} = "keynub_licdongle"
   ## The native library, resolved at run time. Override with `-d:keynubLib=...`.
@@ -220,6 +220,12 @@ type
   ProgressProc* = proc (done, total: int): bool
     ## Return false to cancel the transfer, which raises `OperationCancelledError`.
 
+  RelayProc* = proc (request: seq[uint8]): seq[uint8]
+    ## Carries one relay request to the customer's machine and returns the reply.
+
+const RelayMax* = 4416
+  ## The largest relay request or reply, in bytes.
+
 proc fromFixed(bytes: openArray[char]): string =
   ## A Nim string from a NUL-terminated fixed-size C char array.
   result = ""
@@ -238,6 +244,11 @@ type
     ## An open connection to a dongle. Stored data needs a `Session`.
     handle: DevicePtr
     ctx: Context
+    relay: RelayState  ## set for a dongle from `openRelayed`
+
+  RelayState = ref object
+    exchange: RelayProc
+    lastError: ref CatchableError
 
   Session* = ref object
     ## An open encrypted session: records, counters and app-crypto.
@@ -326,6 +337,69 @@ proc adopt*(ctx: Context; handle: pointer): Dongle =
 proc rawHandle*(ctx: Context): pointer = cast[pointer](ctx.checkedHandle())
   ## The underlying handle, for mixing this binding with direct `importc` calls.
 
+# --- relay -------------------------------------------------------------------
+# Resolved on first use rather than through `dynlib`, so that a library older
+# than these two calls still loads.
+
+type
+  RelayCb = proc (request: ptr uint8; requestLen: csize_t; response: ptr uint8;
+                  responseCap: csize_t; responseLen: ptr csize_t; user: pointer): cint {.cdecl.}
+  OpenRelayedFn = proc (ctx: CtxPtr; cb: RelayCb; user: pointer;
+                        outDev: var DevicePtr): cint {.cdecl.}
+  RelayForwardFn = proc (dev: DevicePtr; request: ptr uint8; requestLen: csize_t;
+                         response: ptr uint8; responseCap: csize_t;
+                         responseLen: var csize_t): cint {.cdecl.}
+
+var relayLib: LibHandle  # the library the `dynlib` imports loaded, opened once more
+
+proc relaySymbol(name: string): pointer =
+  if relayLib == nil:
+    relayLib = loadLib(keynubLib)
+    if relayLib == nil:
+      relayLib = loadLib(DynlibFormat % keynubLib)
+  if relayLib != nil:
+    result = relayLib.symAddr(name)
+  if result == nil:
+    raiseStatus(sNotImplemented, name, "the native library is older than the relay")
+
+proc relayShim(request: ptr uint8; requestLen: csize_t; response: ptr uint8;
+               responseCap: csize_t; responseLen: ptr csize_t; user: pointer): cint {.cdecl.} =
+  let state = cast[RelayState](user)
+  try:
+    var bytes = newSeq[uint8](requestLen.int)
+    if requestLen > 0:
+      copyMem(addr bytes[0], request, requestLen.int)
+    let reply = state.exchange(bytes)
+    if reply.len.csize_t > responseCap:
+      raise newException(ValueError, &"the relay reply of {reply.len} bytes exceeds RelayMax")
+    if reply.len > 0:
+      copyMem(response, unsafeAddr reply[0], reply.len)
+    responseLen[] = reply.len.csize_t
+    return 0
+  except CatchableError as e:
+    # Raising through the C frames would skip the SDK's own cleanup: report a status.
+    state.lastError = e
+    return (if e.name == "TimeoutError": sTimeout.cint else: sIo.cint)
+
+proc openRelayed*(ctx: Context; exchange: RelayProc): Dongle =
+  ## The server side of a relay: opens a dongle attached to another machine. Every
+  ## message to it goes to `exchange`, which carries it to your application on the
+  ## customer's machine (where `relay` hands it to the dongle) and returns the
+  ## reply. Use the result like a local dongle: `verifyGenuine`, `openSession`,
+  ## `authorizeWrite`, `writeRecord`. Check the serial `verifyGenuine` reports
+  ## against your own records before you write.
+  ##
+  ## A `TimeoutError` raised by `exchange` fails the call with `sTimeout`, any other
+  ## error with `sIo`; `lastRelayError` returns it.
+  if exchange == nil:
+    raiseStatus(sInvalidArgument, "licd_open_relayed", "exchange is nil")
+  let fn = cast[OpenRelayedFn](relaySymbol("licd_open_relayed"))
+  let state = RelayState(exchange: exchange)
+  var handle: DevicePtr
+  ctx.check(fn(ctx.checkedHandle(), relayShim, cast[pointer](state), handle),
+            "licd_open_relayed")
+  Dongle(handle: handle, ctx: ctx, relay: state)
+
 # --- Dongle ------------------------------------------------------------------
 
 proc isOpen*(dongle: Dongle): bool = dongle.handle != nil
@@ -336,11 +410,31 @@ proc close*(dongle: Dongle) =
     let handle = dongle.handle
     dongle.handle = nil
     licd_close(handle)
+    dongle.relay = nil  # only after the close: the native handle calls it until then
 
 proc checkedHandle(dongle: Dongle): DevicePtr =
   if dongle.handle == nil:
     raiseStatus(sInvalidArgument, "dongle", "the dongle has been closed")
   dongle.handle
+
+proc relay*(dongle: Dongle; request: openArray[uint8]): seq[uint8] =
+  ## The client side of a relay: passes one request from your licence server to
+  ## this dongle and returns the dongle's reply. A request that is not exactly one
+  ## complete message is refused with `sInvalidArgument` before it reaches the
+  ## dongle. This ends any session open on this dongle; open a new one once the
+  ## server has finished.
+  let fn = cast[RelayForwardFn](relaySymbol("licd_relay_forward"))
+  var response = newSeq[uint8](RelayMax)
+  var length: csize_t
+  let p = if request.len > 0: unsafeAddr request[0] else: nil
+  dongle.ctx.check(fn(dongle.checkedHandle(), p, request.len.csize_t, addr response[0],
+                      response.len.csize_t, length), "licd_relay_forward")
+  response.setLen(length.int)
+  response
+
+proc lastRelayError*(dongle: Dongle): ref CatchableError =
+  ## For a dongle from `openRelayed`: the error the exchange last raised, or nil.
+  if dongle.relay == nil: nil else: dongle.relay.lastError
 
 proc getInfo*(dongle: Dongle): Info =
   ## Reads the plaintext device info.

@@ -14,6 +14,8 @@ export const DATE_SIZE = 11;
 export const PATH_SIZE = 512;
 export const ERROR_SIZE = 256;
 export const NAME_SIZE = 256;
+/** The largest relay request or reply (LICDF_RELAY_MAX). */
+export const RELAY_MAX = 4416;
 
 const i32 = "i32" as const;
 const buf = "buffer" as const;
@@ -45,6 +47,8 @@ export const SYMBOLS = {
   licdf_counter_increment: { parameters: [i32, i32, buf], result: i32 },
   licdf_app_encrypt: { parameters: [i32, i32, buf, i32, buf, i32, buf], result: i32 },
   licdf_app_decrypt: { parameters: [i32, buf, i32, buf, i32, buf], result: i32 },
+  // Optional: a library without it still loads, and the symbol is null then.
+  licdf_relay_forward: { parameters: [i32, buf, i32, buf, i32, buf], result: i32, optional: true },
   licdf_strerror: { parameters: [i32, buf, i32], result: i32 },
   licdf_last_error: { parameters: [i32, buf, i32], result: i32 },
 } as const;

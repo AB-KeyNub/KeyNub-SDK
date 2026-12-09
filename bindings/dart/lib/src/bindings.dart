@@ -150,6 +150,19 @@ typedef FreeBufferD = void Function(Pointer<Uint8>);
 typedef StrerrorD = Pointer<Uint8> Function(int);
 typedef ErrorDetailD = Pointer<Uint8> Function(Pointer<Void>);
 
+// Relay.
+typedef RelayN = Int32 Function(Pointer<Uint8> request, Size requestLen,
+    Pointer<Uint8> response, Size responseCap, Pointer<Size> responseLen,
+    Pointer<Void> user);
+typedef OpenRelayedN = Int32 Function(Pointer<Void>,
+    Pointer<NativeFunction<RelayN>>, Pointer<Void>, Pointer<Pointer<Void>>);
+typedef OpenRelayedD = int Function(Pointer<Void>,
+    Pointer<NativeFunction<RelayN>>, Pointer<Void>, Pointer<Pointer<Void>>);
+typedef RelayForwardN = Int32 Function(Pointer<Void>, Pointer<Uint8>, Size,
+    Pointer<Uint8>, Size, Pointer<Size>);
+typedef RelayForwardD = int Function(Pointer<Void>, Pointer<Uint8>, int,
+    Pointer<Uint8>, int, Pointer<Size>);
+
 /// Every SDK function, bound from one loaded library.
 final class Api {
   Api(DynamicLibrary lib)
@@ -199,7 +212,15 @@ final class Api {
             lib.lookupFunction<FreeBufferN, FreeBufferD>('licd_free_buffer'),
         strerror = lib.lookupFunction<StrerrorN, StrerrorD>('licd_strerror'),
         errorDetail =
-            lib.lookupFunction<ErrorDetailN, ErrorDetailD>('licd_error_detail');
+            lib.lookupFunction<ErrorDetailN, ErrorDetailD>('licd_error_detail'),
+        // Absent from a library older than the relay, which still loads.
+        openRelayed = lib.providesSymbol('licd_open_relayed')
+            ? lib.lookupFunction<OpenRelayedN, OpenRelayedD>('licd_open_relayed')
+            : null,
+        relayForward = lib.providesSymbol('licd_relay_forward')
+            ? lib.lookupFunction<RelayForwardN, RelayForwardD>(
+                'licd_relay_forward')
+            : null;
 
   final VersionD version;
   final InitD init;
@@ -229,4 +250,6 @@ final class Api {
   final FreeBufferD freeBuffer;
   final StrerrorD strerror;
   final ErrorDetailD errorDetail;
+  final OpenRelayedD? openRelayed;
+  final RelayForwardD? relayForward;
 }

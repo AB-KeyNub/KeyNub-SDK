@@ -78,6 +78,11 @@ so the dongle is accessible without root.
 - `licd_record_erase_all()` is deliberately separate from `licd_record_erase()`:
   to the C library a missing name means "erase every record", and an
   accidentally empty variable must not do that.
+- Writing to a dongle on another machine: `licd_open_relayed(ctx, exchange)` on
+  your licence server returns a dongle whose messages `exchange(request)` (raw
+  vectors) carries to the customer's machine, where `licd_relay(dongle, request)`
+  passes each one to the local dongle and returns the reply. `licd_relay_max` is
+  the largest message, in bytes.
 - `licd_close()` releases a dongle or a context, and the garbage collector
   releases what is forgotten: a context reclaimed with dongles still open closes
   them first.

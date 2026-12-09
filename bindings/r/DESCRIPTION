@@ -1,7 +1,7 @@
 Package: KeyNubLicDongle
 Type: Package
 Title: Client for the 'KeyNub' USB License Dongle
-Version: 1.1.1
+Version: 1.2.0
 Authors@R: c(
     person("Andreas", "Breitschopp", email = "info@keynub.com",
            role = c("aut", "cre")),

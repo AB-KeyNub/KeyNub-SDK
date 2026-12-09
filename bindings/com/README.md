@@ -138,6 +138,15 @@ Everything raises on failure except `IsGenuine`.
 | `LastError` | diagnostic detail for logging (`Err.Description` already has it) |
 | `Version` | SDK version |
 
+`RelayForward(request)` is on `IDongle2`, the coclass default interface; `IDongle`
+is unchanged, so code compiled against it keeps working. It is the client side
+of a licence server that writes to the dongle from elsewhere: pass each request
+the server sends, as a `Byte()`, and send back the `Byte()` it returns (at most
+4416 bytes). The write-auth key stays on the server. A request that is not one
+complete message raises the invalid-argument error, and the call ends the
+session the object had open; open a new one afterwards. `Dim d As New
+KeyNub.Dongle` and `CreateObject("KeyNub.Dongle")` both reach it.
+
 ## Where to put the check
 
 A gate this pleasant to write is a gate that is pleasant to delete:

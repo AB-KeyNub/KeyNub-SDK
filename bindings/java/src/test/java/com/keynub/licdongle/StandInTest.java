@@ -77,6 +77,44 @@ class StandInTest {
     }
 
     @Test
+    void relay() {
+        // The stand-in answers a request with every byte inverted, and a relayed dongle sends
+        // one fixed request through its exchange per call.
+        try (LicenseDongleContext ctx = new LicenseDongleContext(); Dongle client = ctx.open()) {
+            assertEquals(4416, Dongle.RELAY_MAX);
+            byte[] request = new byte[128];
+            byte[] inverted = new byte[128];
+            for (int i = 0; i < request.length; i++) {
+                request[i] = (byte) i;
+                inverted[i] = (byte) ~i;
+            }
+            assertArrayEquals(inverted, client.relay(request));
+            fails(LicenseDongleException.class, LicdStatus.INVALID_ARGUMENT, () -> client.relay(new byte[100]));
+
+            try (Dongle server = ctx.openRelayed(client::relay)) {
+                assertEquals(SERIAL, server.getSerial());
+            }
+            try (Dongle down = ctx.openRelayed(r -> {
+                throw new IOException("link down");
+            })) {
+                fails(LicenseDongleException.class, LicdStatus.IO, down::getSerial);
+                assertTrue(down.lastRelayError() instanceof IOException);
+            }
+            try (Dongle slow = ctx.openRelayed(r -> {
+                throw new java.util.concurrent.TimeoutException("no reply");
+            })) {
+                fails(LicenseDongleException.class, LicdStatus.TIMEOUT, slow::getSerial);
+            }
+            try (Dongle wrong = ctx.openRelayed(r -> r)) {
+                fails(LicenseDongleException.class, LicdStatus.PROTOCOL, wrong::getSerial);
+            }
+            try (Dongle oversized = ctx.openRelayed(r -> new byte[Dongle.RELAY_MAX + 64])) {
+                fails(LicenseDongleException.class, LicdStatus.IO, oversized::getSerial);
+            }
+        }
+    }
+
+    @Test
     void infoAndGenuine() {
         try (LicenseDongleContext ctx = new LicenseDongleContext(); Dongle d = ctx.open()) {
             assertEquals(new DongleInfo(1, 0, 2, 3, 4, true, true, 1024L * 1024L, 1_000_000L, false, true, false),

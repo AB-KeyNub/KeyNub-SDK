@@ -65,10 +65,13 @@ class X::KeyNub::LicDongle::Library is Exception {
 }
 
 module KeyNub::LicDongle {
-    our constant VERSION = '1.1.1';
+    our constant VERSION = '1.2.0';
 
     our constant Status = Enums::Status;
     our constant Scope = Enums::Scope;
+
+    #| The largest relay request or reply, in bytes.
+    our constant RELAY-MAX = KeyNub::LicDongle::Flat::RELAY-MAX;
 
     #| The environment variable that names the library file.
     our constant LIBRARY-ENVIRONMENT-VARIABLE = KeyNub::LicDongle::Library::ENVIRONMENT-VARIABLE;
@@ -505,6 +508,19 @@ module KeyNub::LicDongle {
             self!read-bytes('licdf_app_decrypt', -> $data, $capacity, $length {
                 KeyNub::LicDongle::Flat::licdf_app_decrypt($handle, $source, $size, $data, $capacity, $length)
             })
+        }
+
+        #| Passes one request from your licence server to this dongle and
+        #| returns the reply to send back; the server writes to the dongle this
+        #| way while its write-auth key stays on the server. A request that is
+        #| not one complete message dies with Status::InvalidArg. This ends the
+        #| session this dongle had open; open a new one afterwards.
+        method relay(Blob:D $request --> Buf) {
+            my $reply = buf8.allocate(RELAY-MAX);
+            my $length = CArray[int32].new(0);
+            self!check('licdf_relay_forward', KeyNub::LicDongle::Flat::licdf_relay_forward(
+                $!handle, pointer-of($request), length-of($request), $reply, RELAY-MAX, $length));
+            $reply.subbuf(0, $length[0])
         }
 
         #| Diagnostic detail for the most recent failure on this dongle; may be empty.

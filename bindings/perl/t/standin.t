@@ -78,7 +78,7 @@ BEGIN {
 
 use KeyNub::LicDongle qw(
     %STATUS $FLAG_SE_READY $FLAG_PROVISIONED $FLAG_WATCHDOG_REBOOT $FLAG_ISOLATED
-    $FLAG_WRITEAUTH_ROTATED $SCOPE_DEVICE $SCOPE_DEVELOPER
+    $FLAG_WRITEAUTH_ROTATED $SCOPE_DEVICE $SCOPE_DEVELOPER $RELAY_MAX
 );
 
 # ---- the checks ------------------------------------------------------------------
@@ -223,6 +223,17 @@ is($d->read_record('lic'), 'new-key-writes', 'write with the new key');
 $d->session_close;
 $d->session_close;    # idempotent
 croaks_like(qr/no session/, 'a closed session refuses use', sub { $d->records });
+
+# Relay, client side: the stand-in answers with every byte inverted, so this
+# pins what crosses the boundary in both directions.
+is($RELAY_MAX, 4416, 'relay size');
+my $request = pack 'C*', 0 .. 127;
+is($d->relay($request), pack('C*', map { $_ ^ 0xFF } 0 .. 127), 'relay reply bytes');
+fails_with($STATUS{INVALID_ARGUMENT}, 'relay request not whole reports',
+           sub { $d->relay(substr $request, 0, 100) });
+$d->session_open;
+$d->relay($request);
+croaks_like(qr/no session/, 'relay ends the session', sub { $d->records });
 
 $d->close;
 $d->close;            # idempotent

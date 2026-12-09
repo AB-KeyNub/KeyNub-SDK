@@ -23,7 +23,7 @@ dependencies; Crystal 1.10 or later, on Windows, Linux and macOS.
 dependencies:
   keynub_licdongle:
     github: AB-KeyNub/KeyNub-SDK
-    version: 1.1.1-crystal
+    version: 1.2.0-crystal
 ```
 
 The `-crystal` prerelease tag carries this first release; from the next SDK
@@ -68,6 +68,9 @@ so the dongle is accessible without root.
   empty name must not wipe the dongle.
 - Records are transferred in one call; the flat API has no progress
   reporting.
+- `d.relay(request)` passes one request from your licence server to the dongle
+  and returns the reply (at most `KeyNub::LicDongle::RELAY_MAX`, 4416 bytes).
+  It ends the session the dongle had open.
 
 > Read [`docs/integration-security.md`](https://github.com/AB-KeyNub/KeyNub-SDK/blob/master/docs/integration-security.md)
 > before writing the check. `exit 1 unless d.genuine?` is one conditional

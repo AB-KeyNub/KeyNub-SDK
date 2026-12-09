@@ -36,6 +36,8 @@ NATIVE_FOLDERS :: [?]string{"win-x64", "win-x86", "win-arm64", "linux-x64", "lin
 PACKAGE_DIRECTORY :: #directory
 
 // Every function of the flat API, named as exported without the licdf_ prefix.
+// relay_forward is nil when the library does not export it; such a library
+// still loads.
 @(private)
 Api :: struct {
 	__handle:          dynlib.Library,
@@ -67,10 +69,12 @@ Api :: struct {
 	app_decrypt:       proc "c" (handle: i32, packed: [^]u8, packed_len: i32, out: [^]u8, out_cap: i32, out_len: ^i32) -> i32,
 	strerror:          proc "c" (status: i32, out: [^]u8, out_size: i32) -> i32,
 	last_error:        proc "c" (handle: i32, out: [^]u8, out_size: i32) -> i32,
+	relay_forward:     proc "c" (handle: i32, request: [^]u8, request_len: i32, out: [^]u8, out_cap: i32, out_len: ^i32) -> i32,
 }
 
+// The functions a library may lack.
 @(private)
-API_FUNCTIONS :: 28
+OPTIONAL_FUNCTIONS :: [?]string{"relay_forward"}
 
 // The process-wide library state; its strings are on the heap allocator.
 @(private)
@@ -142,6 +146,15 @@ library_error_detail :: proc(allocator := context.allocator) -> string {
 @(private)
 is_temp :: proc(allocator: runtime.Allocator) -> bool {
 	return allocator.data == context.temp_allocator.data && allocator.procedure == context.temp_allocator.procedure
+}
+
+// missing_function records that the loaded library does not export `name`.
+@(private)
+missing_function :: proc(name: string) -> Error {
+	s := &library_state
+	sync.mutex_guard(&s.mutex)
+	set_detail(s, "the KeyNub library ", s.loaded, " does not export ", name)
+	return .Missing_Function
 }
 
 @(private)
@@ -235,18 +248,19 @@ try_load :: proc(table: ^Api, path: string) -> (reason: string, ok: bool) {
 	if count < 0 {
 		return strings.clone(dynlib.last_error(), context.temp_allocator), false
 	}
-	if count == API_FUNCTIONS {
-		return "", true
-	}
+	optional := OPTIONAL_FUNCTIONS
 	missing := ""
 	for field in reflect.struct_fields_zipped(Api) {
-		if field.name == "__handle" {
+		if field.name == "__handle" || contains(optional[:], field.name) {
 			continue
 		}
 		if (^rawptr)(uintptr(table) + field.offset)^ == nil {
 			missing = strings.concatenate({"does not export licdf_", field.name}, context.temp_allocator)
 			break
 		}
+	}
+	if missing == "" {
+		return "", true
 	}
 	dynlib.unload_library(table.__handle)
 	table^ = {}

@@ -143,6 +143,41 @@ namespace KeyNub.LicenseDongle
             return new Dongle(this, dev);
         }
 
+        /// <summary>
+        /// The server side of a relay: opens a dongle attached to another machine. Every message to
+        /// it goes to <paramref name="exchange"/>, which carries it to your application on the
+        /// customer's machine (where <see cref="Dongle.Relay"/> hands it to the dongle) and returns
+        /// the reply. Use the result like a local dongle: <see cref="Dongle.VerifyGenuine"/>,
+        /// <see cref="Dongle.OpenSession"/>, <see cref="Session.AuthorizeWrite"/>,
+        /// <see cref="Session.WriteRecord"/>. Check the serial VerifyGenuine reports against your
+        /// own records before you write.
+        /// </summary>
+        /// <remarks>
+        /// A <see cref="TimeoutException"/> thrown by the exchange fails the call with
+        /// <see cref="LicdStatus.Timeout"/>, any other exception with <see cref="LicdStatus.Io"/>;
+        /// the exception itself is kept in <see cref="Dongle.LastRelayError"/>.
+        /// </remarks>
+        public Dongle OpenRelayed(Func<byte[], byte[]> exchange)
+        {
+            if (exchange == null)
+            {
+                throw new ArgumentNullException(nameof(exchange));
+            }
+            GCHandle target = GCHandle.Alloc(new Callbacks.RelayTarget(exchange));
+            try
+            {
+                int rc = NativeMethods.licd_open_relayed(_handle, Callbacks.Relay, GCHandle.ToIntPtr(target),
+                    out LicdDeviceHandle dev);
+                Errors.Check(rc, _handle, "licd_open_relayed");
+                return new Dongle(this, dev, target);
+            }
+            catch
+            {
+                target.Free();
+                throw;
+            }
+        }
+
         /// <summary>The thread-local diagnostic detail for the most recent failure on this thread, or empty.</summary>
         public string LastErrorDetail =>
             _handle.IsInvalid ? string.Empty : Utf8.FromPtr(NativeMethods.licd_error_detail(_handle));

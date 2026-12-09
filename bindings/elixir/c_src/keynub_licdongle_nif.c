@@ -29,6 +29,7 @@ typedef void *lib_t;
 #define DATE_SIZE 11
 #define PATH_SIZE 512
 #define ERROR_SIZE 256
+#define RELAY_MAX 4416 // LICDF_RELAY_MAX: the largest relay request or reply
 
 typedef int32_t (*f_version)(int32_t *, int32_t *, int32_t *);
 typedef int32_t (*f_count)(int32_t *);
@@ -81,6 +82,7 @@ static struct {
     f_decrypt app_decrypt;
     f_index_str strerror;
     f_index_str last_error;
+    f_decrypt relay_forward; // NULL when the library does not export it; it still loads
 } api;
 
 static ErlNifMutex *api_lock;
@@ -249,6 +251,7 @@ static ERL_NIF_TERM nif_load(ErlNifEnv *env, int argc, const ERL_NIF_TERM argv[]
     RESOLVE(app_decrypt, "licdf_app_decrypt");
     RESOLVE(strerror, "licdf_strerror");
     RESOLVE(last_error, "licdf_last_error");
+    api.relay_forward = (f_decrypt)lib_sym(lib, "licdf_relay_forward");
     snprintf(api.path, sizeof api.path, "%s", path);
     api.lib = lib;
     enif_mutex_unlock(api_lock);
@@ -540,6 +543,26 @@ static ERL_NIF_TERM nif_app_decrypt(ErlNifEnv *env, int argc, const ERL_NIF_TERM
     return read_bytes(env, cap, call_decrypt, &c);
 }
 
+// ---- relay, client side ---------------------------------------------------------
+//
+// relay_forward(handle, request): {0, reply} or {status, 0}; the reply buffer
+// always holds RELAY_MAX bytes, so nothing is sent twice.
+
+static int32_t call_relay(void *p, uint8_t *out, int32_t cap, int32_t *len) {
+    struct crypt_ctx *c = (struct crypt_ctx *)p;
+    return api.relay_forward(c->h, c->in, c->in_len, out, cap, len);
+}
+
+static ERL_NIF_TERM nif_relay_forward(ErlNifEnv *env, int argc, const ERL_NIF_TERM argv[]) {
+    (void)argc;
+    NEED_API();
+    ARG_I32(0, h);
+    ARG_BIN(1, request);
+    if (!api.relay_forward) return enif_raise_exception(env, atom(env, "keynub_relay_not_exported"));
+    struct crypt_ctx c = {h, 0, bytes_of(&request), (int32_t)request.size};
+    return read_bytes(env, RELAY_MAX, call_relay, &c);
+}
+
 // ---- module ---------------------------------------------------------------------
 
 static int on_load(ErlNifEnv *env, void **priv, ERL_NIF_TERM info) {
@@ -591,6 +614,7 @@ static ErlNifFunc funcs[] = {
     {"counter_increment", 2, nif_counter_increment, IO},
     {"app_encrypt", 4, nif_app_encrypt, IO},
     {"app_decrypt", 3, nif_app_decrypt, IO},
+    {"relay_forward", 2, nif_relay_forward, IO},
 };
 
 ERL_NIF_INIT(Elixir.KeyNub.LicDongle.Nif, funcs, on_load, NULL, on_upgrade, NULL)

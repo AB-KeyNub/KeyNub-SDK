@@ -3,7 +3,8 @@ noStringConversion = kn_load
 ---
 /*
  * Loads the SDK's flat C API (bindings/flat/licd_flat.h) from a library file at run time and forwards every call
- * to it. Nothing is linked: kn_load resolves the 28 functions, and the kn_ functions call through them.
+ * to it. Nothing is linked: kn_load resolves the functions, and the kn_ functions call through them. A library
+ * without licdf_relay_forward still loads; kn_has_relay_forward tells whether it has one.
  */
 #include <stdint.h>
 #include <stdio.h>
@@ -63,6 +64,17 @@ KN_FUNCTIONS(KN_POINTER)
 KN_FUNCTIONS(KN_FORWARD)
 #undef KN_FORWARD
 
+static int32_t (*kn_p_licdf_relay_forward)(int32_t h, const uint8_t *request, int32_t request_len, uint8_t *out,
+                                           int32_t cap, int32_t *out_len);
+
+/* 1 when the loaded library exports licdf_relay_forward, otherwise 0. */
+static int32_t kn_has_relay_forward(void) { return kn_p_licdf_relay_forward != NULL; }
+
+static int32_t kn_licdf_relay_forward(int32_t h, const uint8_t *request, int32_t request_len, uint8_t *out,
+                                      int32_t cap, int32_t *out_len) {
+    return kn_p_licdf_relay_forward(h, request, request_len, out, cap, out_len);
+}
+
 /*
  * Loads the library at path (UTF-8) and resolves every function. Returns 0 on success; otherwise writes the
  * reason into message (NUL-terminated) and returns -1. A failed load leaves nothing loaded.
@@ -95,6 +107,8 @@ static int32_t kn_load(const char *path, char *message, int32_t message_size) {
     }
     KN_FUNCTIONS(KN_RESOLVE)
 #undef KN_RESOLVE
+    kn_p_licdf_relay_forward = (int32_t(*)(int32_t, const uint8_t *, int32_t, uint8_t *, int32_t, int32_t *))(
+        void (*)(void))GetProcAddress(lib, "licdf_relay_forward");
 #else
     void *lib = dlopen(path, RTLD_NOW | RTLD_LOCAL);
     if (lib == NULL) {
@@ -111,6 +125,7 @@ static int32_t kn_load(const char *path, char *message, int32_t message_size) {
     }
     KN_FUNCTIONS(KN_RESOLVE)
 #undef KN_RESOLVE
+    *(void **)(&kn_p_licdf_relay_forward) = dlsym(lib, "licdf_relay_forward");
 #endif
     return 0;
 }

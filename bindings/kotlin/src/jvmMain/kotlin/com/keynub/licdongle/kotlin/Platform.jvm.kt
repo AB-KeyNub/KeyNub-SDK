@@ -39,6 +39,9 @@ internal interface FlatLibrary : Library {
     fun licdf_app_decrypt(handle: Int, data: ByteArray, length: Int, out: ByteArray, capacity: Int, outLength: IntArray): Int
     fun licdf_strerror(status: Int, out: ByteArray, size: Int): Int
     fun licdf_last_error(handle: Int, out: ByteArray, size: Int): Int
+
+    // JNA resolves a function on its first call, so a library without this one still loads.
+    fun licdf_relay_forward(handle: Int, request: ByteArray, length: Int, out: ByteArray, capacity: Int, outLength: IntArray): Int
 }
 
 private class JnaFlat(private val lib: FlatLibrary) : FlatApi {
@@ -96,6 +99,13 @@ private class JnaFlat(private val lib: FlatLibrary) : FlatApi {
 
     override fun strerror(status: Int, out: ByteArray, size: Int) = lib.licdf_strerror(status, out, size)
     override fun lastError(handle: Int, out: ByteArray, size: Int) = lib.licdf_last_error(handle, out, size)
+
+    override fun relayForward(handle: Int, request: ByteArray, length: Int, out: ByteArray, capacity: Int, outLength: IntArray) =
+        try {
+            lib.licdf_relay_forward(handle, request, length, out, capacity, outLength)
+        } catch (e: UnsatisfiedLinkError) {
+            throw LibraryException("the KeyNub library does not export licdf_relay_forward")
+        }
 }
 
 internal actual fun loadFlatApi(path: String): FlatApi {

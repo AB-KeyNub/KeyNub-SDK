@@ -258,6 +258,27 @@ run :: proc(c: ^Checks) -> kn.Error {
 	kn.write_record(d, "lic", transmute([]u8)string("new-key-writes")) or_return
 	check(c, string(kn.read_record(d, "lic") or_return) == "new-key-writes", "write with the new key")
 	kn.close_session(d)
+
+	// Relay, client side: the stand-in answers with every byte inverted, so
+	// this pins what crosses the boundary in both directions.
+	check(c, kn.RELAY_MAX == 4416, "relay size")
+	request: [128]u8
+	inverted: [128]u8
+	for k in 0 ..< 128 {
+		request[k] = u8(k)
+		inverted[k] = u8(k) ~ 0xFF
+	}
+	reply := kn.relay(d, request[:]) or_return
+	check(c, string(reply) == string(inverted[:]), "relay reply bytes")
+	delete(reply)
+	_, err = kn.relay(d, request[:100])
+	fails(c, .Invalid_Arg, "relay request not whole reports", err)
+	kn.open_session(d) or_return
+	reply = kn.relay(d, request[:]) or_return
+	delete(reply)
+	_, err = kn.records(d)
+	fails(c, .Session_Expired, "relay ends the session", err)
+
 	kn.close(&d)
 	check(c, !kn.is_open(d), "closed")
 	_, err = kn.serial(d)

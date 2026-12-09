@@ -166,6 +166,19 @@
    (cons 'licdf_strerror (_fun _int32 _bytes _int32 -> _int32))
    (cons 'licdf_last_error (_fun _int32 _bytes _int32 -> _int32))))
 
+;; Functions taken when the library exports them: a library without them still
+;; loads, and calling one raises then.
+(define optional-functions
+  (list
+   (cons 'licdf_relay_forward
+         (_fun _int32 _bytes _int32 _bytes _int32 (n : (_ptr o _int32))
+               -> (rc : _int32) -> (values rc n)))))
+
+(define (add-optional lib table)
+  (for/fold ([table table]) ([entry (in-list optional-functions)])
+    (define proc (get-ffi-obj (car entry) lib (cdr entry) (lambda () #f)))
+    (if proc (hash-set table (car entry) proc) table)))
+
 ;; A table of every function from the library at `path`, or the reason it
 ;; cannot be used.
 (define (try-load path)
@@ -173,7 +186,7 @@
     (define lib (ffi-lib path))
     (let loop ([rest functions] [table (hasheq)])
       (cond
-        [(null? rest) table]
+        [(null? rest) (add-optional lib table)]
         [else
          (define name (car (car rest)))
          (define proc (get-ffi-obj name lib (cdr (car rest)) (lambda () #f)))
@@ -206,4 +219,7 @@
            (unless api
              (set! api (load-library)))
            api))))
-  (hash-ref table name))
+  (hash-ref table name
+            (lambda ()
+              (raise-library-error
+               (format "the KeyNub library ~a does not export ~a" loaded-path name)))))

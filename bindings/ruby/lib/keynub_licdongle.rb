@@ -34,6 +34,22 @@ module KeyNubLicDongle
   SERIAL_BUFFER = 15 # LICD_SERIAL_HEX_LEN + 1
   private_constant :SERIAL_BUFFER
 
+  # The largest relay request or reply, in bytes.
+  RELAY_MAX = Native::RELAY_MAX
+
+  # Whether an exception from a relay exchange reports a timeout.
+  def self.relay_timeout?(error)
+    error.is_a?(Errno::ETIMEDOUT) ||
+      (defined?(::Timeout::Error) && error.is_a?(::Timeout::Error)) ||
+      (defined?(::IO::TimeoutError) && error.is_a?(::IO::TimeoutError))
+  end
+
+  def self.require_relay(name) # :nodoc:
+    return if Native.available?(name)
+
+    raise Error.new(Status::NOT_IMPLEMENTED, "#{name}: the native library is older than the relay")
+  end
+
   # The library context: the entry point for finding and opening dongles.
   class Context
     # Yields a context and closes it afterwards, whatever happens.
@@ -135,6 +151,54 @@ module KeyNubLicDongle
       Dongle.new(self, out.ptr)
     end
 
+    # The server side of a relay: opens a dongle attached to another machine.
+    # Every message to it goes to the block (or +exchange+, anything with #call),
+    # which receives the request as a binary String, carries it to your
+    # application on the customer's machine (where Dongle#relay hands it to the
+    # dongle) and returns the reply. Use the result like a local dongle:
+    # verify_genuine!, session, authorize_write, write_record. Check the serial
+    # verify_genuine! reports against your own records before you write.
+    #
+    # A Timeout::Error, IO::TimeoutError or Errno::ETIMEDOUT from the exchange
+    # fails the call with Status::TIMEOUT, any other exception with Status::IO;
+    # Dongle#last_relay_error holds the exception itself.
+    def open_relayed(exchange = nil, &block)
+      exchange ||= block
+      raise ArgumentError, 'open_relayed needs an exchange (a block or a callable)' unless exchange.respond_to?(:call)
+
+      KeyNubLicDongle.require_relay(:licd_open_relayed)
+      holder = []
+      callback = Fiddle::Closure::BlockCaller.new(
+        Fiddle::TYPE_INT,
+        [Fiddle::TYPE_VOIDP, Fiddle::TYPE_SIZE_T, Fiddle::TYPE_VOIDP, Fiddle::TYPE_SIZE_T,
+         Fiddle::TYPE_VOIDP, Fiddle::TYPE_VOIDP]
+      ) do |request, request_len, response, response_cap, response_len, _user|
+        begin
+          bytes = Fiddle::Pointer.new(request.to_i, request_len)[0, request_len]
+          reply = exchange.call(bytes.dup.force_encoding(Encoding::BINARY))
+          raise TypeError, 'the relay exchange must return a String' unless reply.is_a?(String)
+
+          reply = reply.b
+          if reply.bytesize > response_cap
+            raise RangeError, "the relay reply of #{reply.bytesize} bytes exceeds RELAY_MAX"
+          end
+
+          Fiddle::Pointer.new(response.to_i, response_cap)[0, reply.bytesize] = reply unless reply.empty?
+          Fiddle::Pointer.new(response_len.to_i, Native::SIZE_T_SIZE)[0, Native::SIZE_T_SIZE] =
+            [reply.bytesize].pack(Native::SIZE_T_PACK)
+          Status::OK
+        rescue Exception => e # rubocop:disable Lint/RescueException -- never unwind through C
+          holder.first&.instance_variable_set(:@last_relay_error, e)
+          KeyNubLicDongle.relay_timeout?(e) ? Status::TIMEOUT : Status::IO
+        end
+      end
+      out = Native.out_pointer
+      check(Native.call(:licd_open_relayed, handle, callback, nil, out), 'licd_open_relayed')
+      dongle = Dongle.new(self, out.ptr, callback)
+      holder << dongle
+      dongle
+    end
+
     # Adopts a device opened through the C ABI directly. Lets this binding be
     # introduced into existing Fiddle code a call at a time, and is how the test
     # harness wraps a simulated device.
@@ -150,13 +214,38 @@ module KeyNubLicDongle
   # An open connection to a dongle. Plaintext operations here; stored data needs
   # a Session.
   class Dongle
-    def initialize(context, handle)
+    def initialize(context, handle, relay_callback = nil)
       @context = context
       @handle = handle
       @closed = false
+      # For a dongle from Context#open_relayed: held so that the closure the
+      # native handle calls is not collected before the handle is closed.
+      @relay_callback = relay_callback
+      @last_relay_error = nil
     end
 
     attr_reader :context
+
+    # For a dongle from Context#open_relayed: the exception the exchange last
+    # raised, or nil.
+    attr_reader :last_relay_error
+
+    # The client side of a relay: passes one request (a String of bytes) from your
+    # licence server to this dongle and returns the dongle's reply. A request that
+    # is not exactly one complete message is refused with Status::INVALID_ARGUMENT
+    # before it reaches the dongle. This ends any session open on this dongle;
+    # open a new one once the server has finished.
+    def relay(request)
+      KeyNubLicDongle.require_relay(:licd_relay_forward)
+      raise TypeError, 'the request must be a String' unless request.is_a?(String)
+
+      request = request.b
+      response = Native.buffer(RELAY_MAX)
+      length = Native.out_size_t
+      @context.check(Native.call(:licd_relay_forward, handle, request, request.bytesize,
+                                 response, RELAY_MAX, length), 'licd_relay_forward')
+      response[0, Native.read_size_t(length)].force_encoding(Encoding::BINARY)
+    end
 
     def closed?
       @closed
@@ -168,6 +257,7 @@ module KeyNubLicDongle
       @closed = true
       Native.call(:licd_close, @handle)
       @handle = nil
+      @relay_callback = nil
     end
 
     def handle

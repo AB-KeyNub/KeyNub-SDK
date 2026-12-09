@@ -56,6 +56,9 @@ so the dongle is accessible without root.
   failure gives `False`.
 - `erase_all_records` is separate from `erase_record(name)`: an accidentally
   empty name must not wipe the dongle.
+- `relay(d, request)` passes one request from your licence server to the
+  dongle and returns the reply (at most `relay_max`, 4416 bytes). It ends the
+  session the dongle had open.
 
 > Read [`docs/integration-security.md`](https://github.com/AB-KeyNub/KeyNub-SDK/blob/master/docs/integration-security.md)
 > before writing the check. A `case licdongle.is_genuine(d)` is one

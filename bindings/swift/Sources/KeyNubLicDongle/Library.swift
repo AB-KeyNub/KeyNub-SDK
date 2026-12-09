@@ -115,6 +115,12 @@ typealias AppDecryptFn = @convention(c) (OpaquePointer?, UnsafeRawPointer?, UInt
 typealias FreeBufferFn = @convention(c) (UnsafeMutablePointer<UInt8>?) -> Void
 typealias StrerrorFn = @convention(c) (Int32) -> UnsafePointer<CChar>?
 typealias ErrorDetailFn = @convention(c) (OpaquePointer?) -> UnsafePointer<CChar>?
+typealias RelayFn = @convention(c) (UnsafePointer<UInt8>?, Int, UnsafeMutablePointer<UInt8>?, Int,
+                                    UnsafeMutablePointer<Int>?, UnsafeMutableRawPointer?) -> Int32
+typealias OpenRelayedFn = @convention(c) (OpaquePointer?, RelayFn?, UnsafeMutableRawPointer?,
+                                          UnsafeMutablePointer<OpaquePointer?>?) -> Int32
+typealias RelayForwardFn = @convention(c) (OpaquePointer?, UnsafePointer<UInt8>?, Int,
+                                           UnsafeMutablePointer<UInt8>?, Int, UnsafeMutablePointer<Int>?) -> Int32
 
 struct API {
     let version: VersionFn
@@ -145,6 +151,9 @@ struct API {
     let freeBuffer: FreeBufferFn
     let strerror: StrerrorFn
     let errorDetail: ErrorDetailFn
+    // nil for a library older than the relay, which still loads.
+    let openRelayed: OpenRelayedFn?
+    let relayForward: RelayForwardFn?
 }
 
 // MARK: - loading
@@ -302,7 +311,9 @@ final class Loader {
             appDecrypt: try fn("licd_app_decrypt", AppDecryptFn.self),
             freeBuffer: try fn("licd_free_buffer", FreeBufferFn.self),
             strerror: try fn("licd_strerror", StrerrorFn.self),
-            errorDetail: try fn("licd_error_detail", ErrorDetailFn.self)
+            errorDetail: try fn("licd_error_detail", ErrorDetailFn.self),
+            openRelayed: symbol(handle, "licd_open_relayed").map { unsafeBitCast($0, to: OpenRelayedFn.self) },
+            relayForward: symbol(handle, "licd_relay_forward").map { unsafeBitCast($0, to: RelayForwardFn.self) }
         )
     }
 }

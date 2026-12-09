@@ -76,6 +76,8 @@ module keynub_licdongle
     !> Length of a personalisation date, "YYYY-MM-DD".
     integer, parameter :: KEYNUB_DATE_LEN = 10
     integer, parameter :: KEYNUB_ERROR_LEN = 255
+    !> The largest relay request or reply, in bytes (LICDF_RELAY_MAX).
+    integer(c_int32_t), parameter :: LICDF_RELAY_MAX = 4416
 
     ! =======================================================================
     ! Raw interfaces to the flat C API. Usable directly; the helpers below
@@ -276,6 +278,19 @@ module keynub_licdongle
             integer(c_int32_t), value :: out_cap
             integer(c_int32_t), intent(out) :: out_len
         end function licdf_app_decrypt
+
+        !> Relay, client side: passes one request from your licence server to
+        !! the dongle. OUT must hold LICDF_RELAY_MAX bytes; KEYNUB_RELAY does that.
+        integer(c_int32_t) function licdf_relay_forward(handle, request, request_len, out, &
+                out_cap, out_len) bind(C, name="licdf_relay_forward")
+            import :: c_int32_t, c_int8_t
+            integer(c_int32_t), value :: handle
+            integer(c_int8_t), intent(in) :: request(*)
+            integer(c_int32_t), value :: request_len
+            integer(c_int8_t), intent(out) :: out(*)
+            integer(c_int32_t), value :: out_cap
+            integer(c_int32_t), intent(out) :: out_len
+        end function licdf_relay_forward
 
         integer(c_int32_t) function licdf_last_error(handle, out, out_size) &
                 bind(C, name="licdf_last_error")
@@ -510,5 +525,34 @@ contains
             allocate (plaintext(0))
         end if
     end function keynub_app_decrypt
+
+    !> Passes one request from your licence server to this dongle; REPLY is
+    !! allocated to the reply to send back. The server writes to the dongle this
+    !! way while its write-auth key stays on the server. A request that is not
+    !! one complete message returns LICD_E_INVALID_ARG. This ends the session
+    !! the handle had open; open a new one afterwards.
+    function keynub_relay(handle, request, reply) result(status)
+        integer(c_int32_t), intent(in) :: handle
+        integer(c_int8_t), intent(in) :: request(:)
+        integer(c_int8_t), allocatable, intent(out) :: reply(:)
+        integer(c_int32_t) :: status, got
+        integer(c_int8_t) :: buffer(LICDF_RELAY_MAX)
+        integer(c_int8_t) :: none(1)
+
+        got = 0
+        if (size(request) > 0) then
+            status = licdf_relay_forward(handle, request, int(size(request), c_int32_t), &
+                                         buffer, LICDF_RELAY_MAX, got)
+        else
+            none = 0
+            status = licdf_relay_forward(handle, none, 0_c_int32_t, buffer, LICDF_RELAY_MAX, got)
+        end if
+        if (status /= LICD_OK) then
+            allocate (reply(0))
+            return
+        end if
+        allocate (reply(got))
+        reply = buffer(1:got)
+    end function keynub_relay
 
 end module keynub_licdongle

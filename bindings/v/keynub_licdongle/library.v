@@ -51,7 +51,10 @@ type FnEncrypt = fn (i32, i32, &u8, i32, &u8, i32, &i32) i32
 
 type FnDecrypt = fn (i32, &u8, i32, &u8, i32, &i32) i32
 
-// Every function of the flat API.
+type FnRelay = fn (i32, &u8, i32, &u8, i32, &i32) i32
+
+// Every function of the flat API. relay_forward is nil when the library does
+// not export licdf_relay_forward; such a library still loads.
 struct Api {
 	version           FnVersion     @[required]
 	device_count      FnOutInt      @[required]
@@ -81,6 +84,7 @@ struct Api {
 	app_decrypt       FnDecrypt     @[required]
 	strerror          FnIntText     @[required]
 	last_error        FnIntText     @[required]
+	relay_forward     voidptr
 }
 
 struct LibraryState {
@@ -248,6 +252,7 @@ fn try_load(path string) !&Api {
 		app_decrypt:       FnDecrypt(symbol(h, 'licdf_app_decrypt')!)
 		strerror:          FnIntText(symbol(h, 'licdf_strerror')!)
 		last_error:        FnIntText(symbol(h, 'licdf_last_error')!)
+		relay_forward:     dl.sym_opt(h, 'licdf_relay_forward') or { unsafe { nil } }
 	}
 }
 

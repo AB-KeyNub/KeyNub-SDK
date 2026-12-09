@@ -78,6 +78,22 @@
        78  KEYNUB-DATE-SIZE             VALUE 11.
        78  KEYNUB-PATH-SIZE             VALUE 512.
        78  KEYNUB-ERROR-SIZE            VALUE 256.
+      *> The reply buffer of licdf_relay_forward must hold this many
+      *> bytes (LICDF_RELAY_MAX):
+      *>
+      *>     01  RELAY-REQUEST  PIC X(4416).
+      *>     01  RELAY-REQ-LEN  PIC S9(9) COMP-5.
+      *>     01  RELAY-REPLY    PIC X(4416).
+      *>     01  RELAY-CAP      PIC S9(9) COMP-5 VALUE KEYNUB-RELAY-MAX.
+      *>     CALL "licdf_relay_forward" USING BY VALUE KN-HANDLE
+      *>          BY REFERENCE RELAY-REQUEST BY VALUE RELAY-REQ-LEN
+      *>          BY REFERENCE RELAY-REPLY BY VALUE RELAY-CAP
+      *>          BY REFERENCE KN-LENGTH RETURNING KN-STATUS
+      *>
+      *> It passes one request from your licence server to the dongle;
+      *> the first KN-LENGTH bytes of RELAY-REPLY go back to the server.
+      *> It ends the session the handle had open.
+       78  KEYNUB-RELAY-MAX             VALUE 4416.
 
       *>--- working storage for the common calls -----------------------
       *> Include this once; the names are prefixed KN- to keep them out

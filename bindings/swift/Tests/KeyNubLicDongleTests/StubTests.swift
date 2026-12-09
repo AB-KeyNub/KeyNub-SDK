@@ -329,4 +329,34 @@ final class StubTests: XCTestCase {
         XCTAssertEqual(try dongle?.serial(), StubTests.serial)
         dongle?.close()
     }
+
+    /// The stand-in answers a request with every byte inverted, and a relayed
+    /// dongle sends one fixed request through its exchange per call.
+    func testRelay() throws {
+        try withDevice { ctx, client in
+            XCTAssertEqual(relayMax, 4416)
+            let request = (0..<128).map { UInt8($0) }
+            XCTAssertEqual(try client.relay(request), request.map { ~$0 })
+            _ = expectError(.invalidArgument, "a partial message") { try client.relay([UInt8](repeating: 0, count: 100)) }
+
+            let server = try ctx.openRelayed { try client.relay($0) }
+            XCTAssertEqual(try server.serial(), StubTests.serial)
+            XCTAssertNil(server.lastRelayError)
+            server.close()
+
+            struct LinkDown: Error {}
+            let down = try ctx.openRelayed { _ in throw LinkDown() }
+            _ = expectError(.io, "an exchange that throws") { try down.serial() }
+            XCTAssertTrue(down.lastRelayError is LinkDown)
+            down.close()
+
+            let slow = try ctx.openRelayed { _ in throw RelayTimeoutError() }
+            _ = expectError(.timeout, "an exchange that times out") { try slow.serial() }
+            slow.close()
+
+            let wrong = try ctx.openRelayed { $0 }
+            _ = expectError(.protocolError, "an exchange with the wrong reply") { try wrong.serial() }
+            wrong.close()
+        }
+    }
 }

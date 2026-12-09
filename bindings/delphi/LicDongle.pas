@@ -31,6 +31,9 @@ const
 
   LICD_SERIAL_HEX_LEN = 14;
 
+  // The largest relay request or reply, in bytes (one protocol message).
+  LICD_RELAY_MAX = 4416;
+
   // Status codes (licd_status). 0 = success; all errors are negative.
   LICD_OK                 = 0;
   LICD_E_INVALID_ARG      = -1;
@@ -113,6 +116,13 @@ type
   TLicdLogCallback = procedure(level: Integer; msg: PAnsiChar; user: Pointer); cdecl;
   // Return nonzero to continue, zero to cancel the transfer.
   TLicdProgressCallback = function(done: LongWord; total: LongWord; user: Pointer): Integer; cdecl;
+  // Relay, server side: deliver request (request_len bytes) to the application on
+  // the customer's machine, have it call licd_relay_forward, copy the reply into
+  // response (response_cap = LICD_RELAY_MAX bytes) and set response_len. Return
+  // LICD_OK, or LICD_E_IO / LICD_E_TIMEOUT / LICD_E_NO_DEVICE. Never let an
+  // exception leave it.
+  TLicdRelayCallback = function(request: PByte; request_len: NativeUInt; response: PByte;
+    response_cap: NativeUInt; out response_len: NativeUInt; user: Pointer): Integer; cdecl;
 
 // ============================================================================
 // Context / version
@@ -146,6 +156,24 @@ function licd_open_path(ctx: TLicdCtx; path: PAnsiChar; out dev: TLicdDevice): I
   external LICD_LIB name 'licd_open_path';
 procedure licd_close(dev: TLicdDevice); cdecl;
   external LICD_LIB name 'licd_close';
+
+// ============================================================================
+// Relay: writing to a dongle attached to another machine
+// ============================================================================
+
+// Server side: open a dongle reached through cb, which carries every message to
+// the customer's machine. Use the handle like a local one: licd_verify_genuine,
+// licd_session_open, licd_write_auth, licd_record_write.
+function licd_open_relayed(ctx: TLicdCtx; cb: TLicdRelayCallback; user: Pointer;
+  out dev: TLicdDevice): Integer; cdecl;
+  external LICD_LIB name 'licd_open_relayed';
+// Client side: pass one request from the server to the dongle and return its
+// reply. response must hold LICD_RELAY_MAX bytes. A request that is not exactly
+// one complete message is refused with LICD_E_INVALID_ARG. Ends the session dev
+// had open.
+function licd_relay_forward(dev: TLicdDevice; request: PByte; request_len: NativeUInt;
+  response: PByte; response_cap: NativeUInt; out response_len: NativeUInt): Integer; cdecl;
+  external LICD_LIB name 'licd_relay_forward';
 
 // ============================================================================
 // Info (plaintext, no session required)

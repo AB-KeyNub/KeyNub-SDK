@@ -77,7 +77,8 @@ static BOOL CALLBACK LoadTypeInfoOnce(PINIT_ONCE, PVOID, PVOID *) {
     }
 
     ITypeInfo *info = nullptr;
-    hr = lib->GetTypeInfoOfGuid(IID_IDongle, &info);
+    // IDongle2's type info: it carries IDongle's members as well as its own.
+    hr = lib->GetTypeInfoOfGuid(IID_IDongle2, &info);
     lib->Release();
     if (SUCCEEDED(hr)) {
         g_typeInfo = info; // released at process exit; one per module by design
@@ -200,7 +201,7 @@ static HRESULT SafeArrayFromBytes(const uint8_t *data, size_t len, SAFEARRAY **o
 // The object
 // ---------------------------------------------------------------------------
 
-class Dongle final : public IDongle, public ISupportErrorInfo {
+class Dongle final : public IDongle2, public ISupportErrorInfo {
   public:
     Dongle() : m_ref(1), m_handle(0), m_provisionedDate{} {
         InterlockedIncrement(&g_objectCount);
@@ -211,8 +212,9 @@ class Dongle final : public IDongle, public ISupportErrorInfo {
         if (ppv == nullptr) {
             return E_POINTER;
         }
-        if (riid == IID_IUnknown || riid == IID_IDispatch || riid == IID_IDongle) {
-            *ppv = static_cast<IDongle *>(this);
+        if (riid == IID_IUnknown || riid == IID_IDispatch || riid == IID_IDongle ||
+            riid == IID_IDongle2) {
+            *ppv = static_cast<IDongle2 *>(this);
         } else if (riid == IID_ISupportErrorInfo) {
             *ppv = static_cast<ISupportErrorInfo *>(this);
         } else {
@@ -237,7 +239,7 @@ class Dongle final : public IDongle, public ISupportErrorInfo {
     // Without this, VB6 discards the IErrorInfo we set and Err.Description falls
     // back to a generic "Automation error".
     STDMETHODIMP InterfaceSupportsErrorInfo(REFIID riid) override {
-        return (riid == IID_IDongle) ? S_OK : S_FALSE;
+        return (riid == IID_IDongle || riid == IID_IDongle2) ? S_OK : S_FALSE;
     }
 
     // --- IDispatch, delegated to the typelib ------------------------------
@@ -284,7 +286,7 @@ class Dongle final : public IDongle, public ISupportErrorInfo {
         if (FAILED(hr)) {
             return hr;
         }
-        return info->Invoke(static_cast<IDongle *>(this), id, flags, params, result, excep,
+        return info->Invoke(static_cast<IDongle2 *>(this), id, flags, params, result, excep,
                             argErr);
     }
 
@@ -767,6 +769,35 @@ class Dongle final : public IDongle, public ISupportErrorInfo {
         st = licdf_app_decrypt(h, input.data(), (int32_t)input.size(), out.data(), needed, &got);
         if (st != LICD_OK) {
             return Fail(st, "the envelope could not be decrypted");
+        }
+        return SafeArrayFromBytes(out.data(), (size_t)got, value);
+    }
+
+    // --- relay, client side (IDongle2) -------------------------------------
+    STDMETHODIMP RelayForward(SAFEARRAY *request, SAFEARRAY **value) override {
+        if (value == nullptr) {
+            return E_POINTER;
+        }
+        *value = nullptr;
+        int32_t h = 0;
+        HRESULT hr = RequireOpen(&h);
+        if (FAILED(hr)) {
+            return hr;
+        }
+        std::vector<uint8_t> input;
+        hr = BytesFromSafeArray(request, input);
+        if (FAILED(hr)) {
+            return hr;
+        }
+        if (input.empty()) {
+            return Fail(LICD_E_INVALID_ARG, "RelayForward needs a request from your licence server");
+        }
+        std::vector<uint8_t> out((size_t)LICDF_RELAY_MAX);
+        int32_t got = 0;
+        const int32_t st = licdf_relay_forward(h, input.data(), (int32_t)input.size(), out.data(),
+                                               LICDF_RELAY_MAX, &got);
+        if (st != LICD_OK) {
+            return Fail(st, "the dongle did not take the relayed request");
         }
         return SafeArrayFromBytes(out.data(), (size_t)got, value);
     }

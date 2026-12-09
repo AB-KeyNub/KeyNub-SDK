@@ -48,6 +48,12 @@ pub fn build(b: *std.Build) void {
             .step = "rotate",
             .help = "Build and run the write-key rotation sample",
         },
+        .{
+            .name = "remote_write",
+            .source = "remote_write.zig",
+            .step = "remote",
+            .help = "Build and run the remote write sample",
+        },
     };
 
     for (samples) |sample| {
@@ -70,7 +76,7 @@ pub fn build(b: *std.Build) void {
 
         const run_cmd = b.addRunArtifact(exe);
         run_cmd.step.dependOn(b.getInstallStep());
-        // Arguments after `--` reach the sample; the rotation one needs two.
+        // Arguments after `--` reach the sample; rotation needs two, remote write three.
         if (b.args) |args| run_cmd.addArgs(args);
         b.step(sample.step, sample.help).dependOn(&run_cmd.step);
     }

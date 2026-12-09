@@ -6,7 +6,7 @@
 // com.keynub:keynub-licdongle from Maven Central. Run from a clone, the library
 // is found in natives/<platform>/. Targets real hardware: with no dongle
 // attached it prints guidance and exits 0.
-@Grab('com.keynub:keynub-licdongle:1.1.1')
+@Grab('com.keynub:keynub-licdongle:1.2.0')
 import com.keynub.licdongle.Dongle
 import com.keynub.licdongle.LicenseDongleContext
 import com.keynub.licdongle.LicenseDongleException

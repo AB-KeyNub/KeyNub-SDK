@@ -36,6 +36,8 @@ so the dongle is accessible without root.
 | `Get-KeyNubCounter`, `Step-KeyNubCounter` | Read and increment a monotonic counter |
 | `Protect-KeyNubData`, `Unprotect-KeyNubData` | Encrypt data that only a dongle can decrypt, and decrypt it |
 | `Grant-KeyNubWriteAccess`, `Set-KeyNubWriteKey` | The write role, and replacing the dongle's write key with yours |
+| `Connect-KeyNubDongle -Exchange { param($request) ... }` | Opens a dongle on another machine (licence server side); the script block carries each request there and returns the reply |
+| `Invoke-KeyNubRelay` | Passes one request from the licence server to a local dongle and returns the reply (customer's side) |
 | `Get-KeyNubLibraryVersion`, `Set-KeyNubTrustRoot` | The native library's version; a different CA root |
 
 `Get-Help <command> -Full` describes each one.

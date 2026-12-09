@@ -125,6 +125,29 @@ public final class Context {
         return register(Dongle(context: self, handle: dev!))
     }
 
+    /// The server side of a relay: opens a dongle attached to another machine.
+    /// Every message to it goes to `exchange`, which carries it to your
+    /// application on the customer's machine (where `Dongle.relay` hands it to
+    /// the dongle) and returns the reply. Use the result like a local dongle:
+    /// `verifyGenuine`, `openSession`, `authorizeWrite`, `writeRecord`. Check
+    /// the serial `verifyGenuine` reports against your own records before you
+    /// write.
+    ///
+    /// A `RelayTimeoutError` thrown by `exchange` fails the call with
+    /// `.timeout`, any other error with `.io`; `Dongle.lastRelayError` holds it.
+    public func openRelayed(_ exchange: @escaping RelayExchange) throws -> Dongle {
+        let h = try requireHandle()
+        guard let openRelayed = api.openRelayed else {
+            throw LicenseDongleError(status: Status.notImplemented.rawValue, operation: "licd_open_relayed",
+                                     detail: "the native library is older than the relay")
+        }
+        let box = RelayBox(exchange)
+        var dev: OpaquePointer?
+        let rc = openRelayed(h, RelayBox.shim, Unmanaged.passUnretained(box).toOpaque(), &dev)
+        try check(api, rc, "licd_open_relayed", context: h)
+        return register(Dongle(context: self, handle: dev!, relay: box))
+    }
+
     private func register(_ dongle: Dongle) -> Dongle {
         lock.withLock {
             dongles.removeAll { $0.dongle == nil }

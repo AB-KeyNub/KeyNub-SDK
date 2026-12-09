@@ -1,7 +1,7 @@
 # KeyNub License Dongle — Kotlin Multiplatform Library
 
 ```kotlin
-// Gradle: implementation("com.keynub:keynub-licdongle-kotlin:1.1.1")
+// Gradle: implementation("com.keynub:keynub-licdongle-kotlin:1.2.0")
 import com.keynub.licdongle.kotlin.*
 
 val secret = LicDongle.withDongle { dongle ->   // the first dongle, or withDongle(serial) { ... }
@@ -63,6 +63,9 @@ so the dongle is accessible without root.
 - `eraseAll()` is separate from `erase(name)`, and an empty name is refused:
   an accidentally empty name never wipes the dongle.
 - Records are transferred in one call; the flat API has no progress reporting.
+- `dongle.relay(request)` passes one request from your licence server to the
+  dongle and returns the reply (at most `LicDongle.RELAY_MAX`, 4416 bytes). It
+  ends the session the dongle had open.
 
 > Read [`docs/integration-security.md`](https://github.com/AB-KeyNub/KeyNub-SDK/blob/master/docs/integration-security.md)
 > before writing the check. `if (!dongle.isGenuine()) exitProcess(1)` is one

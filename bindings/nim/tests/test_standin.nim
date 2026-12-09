@@ -261,3 +261,36 @@ suite "KeyNub Nim binding against the ABI stand-in":
     check not ctx.isOpen()
     fails(LicenseDongleError, sInvalidArgument):
       discard ctx.enumerateDongles()
+
+  # The stand-in answers a request with every byte inverted, and a relayed dongle
+  # sends one fixed request through its exchange per call.
+  test "relay":
+    check RelayMax == 4416
+    let ctx = newContext()
+    defer: ctx.close()
+    let client = ctx.open()
+    defer: client.close()
+    var request = newSeq[uint8](128)
+    var inverted = newSeq[uint8](128)
+    for i in 0 ..< 128:
+      request[i] = i.uint8
+      inverted[i] = (255 - i).uint8
+    check client.relay(request) == inverted
+    fails(LicenseDongleError, sInvalidArgument):
+      discard client.relay(newSeq[uint8](100))
+
+    let server = ctx.openRelayed(proc (r: seq[uint8]): seq[uint8] = client.relay(r))
+    check server.getSerial() == serial
+    server.close()
+
+    let down = ctx.openRelayed(proc (r: seq[uint8]): seq[uint8] =
+      raise newException(IOError, "link down"))
+    fails(LicenseDongleError, sIo):
+      discard down.getSerial()
+    check down.lastRelayError() of IOError
+    down.close()
+
+    let wrong = ctx.openRelayed(proc (r: seq[uint8]): seq[uint8] = r)
+    fails(LicenseDongleError, sProtocol):
+      discard wrong.getSerial()
+    wrong.close()

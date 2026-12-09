@@ -5,7 +5,7 @@
 #   include(FetchContent)
 #   FetchContent_Declare(keynub_licdongle
 #       GIT_REPOSITORY https://github.com/AB-KeyNub/KeyNub-SDK.git
-#       GIT_TAG        v1.1.1)
+#       GIT_TAG        v1.2.0)
 #   FetchContent_MakeAvailable(keynub_licdongle)
 #   target_link_libraries(myapp PRIVATE keynub::licdongle)
 #
@@ -16,7 +16,7 @@
 # Either way the targets come from keynub_licdongleConfig.cmake, which also
 # documents them. The libraries are prebuilt, per platform, under natives/.
 cmake_minimum_required(VERSION 3.15)
-project(keynub_licdongle VERSION 1.1.1 LANGUAGES C)
+project(keynub_licdongle VERSION 1.2.0 LANGUAGES C)
 
 include("${CMAKE_CURRENT_SOURCE_DIR}/keynub_licdongleConfig.cmake")
 

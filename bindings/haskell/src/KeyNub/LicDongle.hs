@@ -65,6 +65,9 @@ module KeyNub.LicDongle
   , Scope(..)
   , appEncrypt
   , appDecrypt
+    -- * Relay, client side
+  , relayMax
+  , relay
   ) where
 
 import Control.Exception (Exception(..), SomeException, bracket, bracket_, catch, throwIO)
@@ -434,3 +437,25 @@ appDecrypt :: Dongle -> ByteString -> IO ByteString
 appDecrypt d@(Dongle h) packed = do
   a <- api
   useBytes packed $ \pp n -> readBytes (Just d) "licdf_app_decrypt" (fAppDecrypt a h pp n)
+
+-- | The size of the largest relay request or reply, in bytes.
+relayMax :: Int
+relayMax = 4416
+
+-- | Passes one request from your licence server to this dongle and returns the
+-- reply to send back; the server writes to the dongle this way while its
+-- write-auth key stays on the server. A request that is not one complete
+-- message throws 'InvalidArg'. This ends the session the dongle had open; open
+-- a new one afterwards.
+relay :: Dongle -> ByteString -> IO ByteString
+relay d@(Dongle h) request = do
+  a <- api
+  forward <- case fRelayForward a of
+    Just f -> pure f
+    Nothing -> do
+      path <- loadedLibraryPath
+      throwIO (LibraryError (maybe "the KeyNub library" id path ++ " does not export licdf_relay_forward"))
+  useBytes request $ \rp n -> allocaBytes relayMax $ \buf -> do
+    (rc, len) <- withOutInt (forward h rp n buf (fromIntegral relayMax))
+    check (Just d) "licdf_relay_forward" rc
+    BS.packCStringLen (castPtr buf, fromIntegral len)

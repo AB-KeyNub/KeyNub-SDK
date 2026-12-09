@@ -183,6 +183,44 @@ end
         end
     end
 
+    # The stand-in answers a relayed request with every byte inverted, and a device
+    # from open_relayed sends one request through its exchange before get_info,
+    # serial, verify_genuine and session, accepting only that inverted reply.
+    @testset "relay: the client and server halves" begin
+        with_device() do ctx, client
+            request = UInt8.(0:127)
+            @test relay(client, request) == xor.(request, 0xff)
+            @test_throws LicenseDongleError relay(client, UInt8.(0:99))
+
+            server = open_relayed(req -> relay(client, req), ctx)
+            try
+                @test serial(server) == "04A1B2C3D4E5F6"
+            finally
+                close(server)
+            end
+
+            down = open_relayed(_ -> error("link down"), ctx)
+            err = try
+                info(down)
+                nothing
+            catch e
+                e
+            end
+            @test err isa LicenseDongleError && err.status == KN.E_IO
+            close(down)
+
+            wrong = open_relayed(req -> zeros(UInt8, length(req)), ctx)
+            err = try
+                info(wrong)
+                nothing
+            catch e
+                e
+            end
+            @test err isa LicenseDongleError && err.status == KN.E_PROTOCOL
+            close(wrong)
+        end
+    end
+
     @testset "progress and cancellation" begin
         with_device() do _, dongle
             session(dongle) do s

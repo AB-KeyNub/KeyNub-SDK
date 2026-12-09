@@ -98,8 +98,8 @@ Steps 5 and 6 are the ones worth wiring. A rotation that returned success and
 changed nothing looks identical without them.
 
 **Keep the replacement key off the test rig.** It cannot be recovered from a
-dongle, and a unit rotated to a key you have lost has to come back to be
-re-provisioned.
+dongle, and a unit rotated to a key you have lost can still be read, but never
+written to again.
 
 ## Where the licence check belongs
 

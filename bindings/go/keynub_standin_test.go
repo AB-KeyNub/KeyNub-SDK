@@ -427,3 +427,51 @@ func TestStandInSessionAndCloseSemantics(t *testing.T) {
 		t.Error("LastErrorDetail after close")
 	}
 }
+
+// The stand-in answers a request with every byte inverted, and a relayed dongle
+// sends one fixed request through its exchange per call.
+func TestStandInRelay(t *testing.T) {
+	ctx, client := openStandIn(t)
+	if RelayMax != 4416 {
+		t.Errorf("RelayMax %d", RelayMax)
+	}
+	request := make([]byte, 128)
+	inverted := make([]byte, 128)
+	for i := range request {
+		request[i] = byte(i)
+		inverted[i] = ^byte(i)
+	}
+	reply, err := client.Relay(request)
+	must(t, err, "Relay")
+	if !bytes.Equal(reply, inverted) {
+		t.Errorf("relay reply % x", reply[:8])
+	}
+	_, err = client.Relay(make([]byte, 100))
+	wantStatus(t, err, StatusInvalidArgument, "a partial message")
+
+	server, err := ctx.OpenRelayed(client.Relay)
+	must(t, err, "OpenRelayed")
+	if serial, err := server.Serial(); err != nil || serial != standInSerial {
+		t.Errorf("serial through the relay: %q, %v", serial, err)
+	}
+	server.Close()
+
+	linkDown := errors.New("link down")
+	down, err := ctx.OpenRelayed(func([]byte) ([]byte, error) { return nil, linkDown })
+	must(t, err, "OpenRelayed")
+	_, err = down.Serial()
+	wantStatus(t, err, StatusIO, "an exchange that fails")
+	if !errors.Is(down.LastRelayError(), linkDown) {
+		t.Errorf("LastRelayError: %v", down.LastRelayError())
+	}
+	down.Close()
+
+	wrong, err := ctx.OpenRelayed(func(r []byte) ([]byte, error) { return r, nil })
+	must(t, err, "OpenRelayed")
+	_, err = wrong.Serial()
+	wantStatus(t, err, StatusProtocol, "an exchange with the wrong reply")
+	wrong.Close()
+
+	_, err = ctx.OpenRelayed(nil)
+	wantStatus(t, err, StatusInvalidArgument, "a nil exchange")
+}

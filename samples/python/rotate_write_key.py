@@ -41,8 +41,8 @@ def generate_key(path: Path) -> bytes:
     Only here so the sample runs end to end. In production this belongs wherever
     you already keep signing keys -- an HSM, a key vault, whatever holds the key
     you sign licences with -- because losing it means no further writes to any
-    dongle rotated to it, and there is no recovery path that does not involve
-    the units coming back.
+    dongle rotated to it. Those dongles can still be read, but never written to
+    again.
     """
     from cryptography.hazmat.primitives import serialization
     from cryptography.hazmat.primitives.asymmetric import ec
@@ -80,7 +80,7 @@ def main() -> int:
 
         with ctx.open() as dongle:
             print(f"dongle {dongle.get_serial()}")
-            with dongle.session() as session:
+            with dongle.open_session() as session:
                 # The current key proves you may replace it. Without this the
                 # rotation is refused: holding the write role is the only
                 # evidence the outgoing key is yours to change.
@@ -95,7 +95,7 @@ def main() -> int:
                 # Prove it, rather than trusting the return code. A fresh session
                 # is the only place the change is observable, because the session
                 # above keeps the role it was already granted.
-            with dongle.session() as session:
+            with dongle.open_session() as session:
                 try:
                     session.authorize_write(current)
                 except kn.LicenseDongleError:

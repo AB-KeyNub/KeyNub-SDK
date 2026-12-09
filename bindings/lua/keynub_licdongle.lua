@@ -100,6 +100,12 @@ void licd_free_buffer(uint8_t *buf);
 
 const char *licd_strerror(int status);
 const char *licd_error_detail(licd_ctx *ctx);
+
+typedef int (*licd_relay_cb)(const uint8_t *request, size_t request_len, uint8_t *response,
+                             size_t response_cap, size_t *response_len, void *user);
+int licd_open_relayed(licd_ctx *ctx, licd_relay_cb cb, void *user, licd_device **out_dev);
+int licd_relay_forward(licd_device *dev, const uint8_t *request, size_t request_len,
+                       uint8_t *response, size_t response_cap, size_t *response_len);
 ]]
 
 local M = {}
@@ -336,6 +342,71 @@ function Context:openPath(path)
   return M.Dongle(self, out[0])
 end
 
+--- The largest relay request or reply, in bytes.
+M.RELAY_MAX = 4416
+
+--- A relay function from the library, or an error naming it when the library is
+--- older than the relay. LuaJIT resolves a symbol on first use, so the library
+--- loads either way.
+local function relayFunction(name)
+  local ok, fn = pcall(function() return lib[name] end)
+  if not ok then
+    fail(M.Status.NOT_IMPLEMENTED, name, 'the native library is older than the relay')
+  end
+  return fn
+end
+
+--- The server side of a relay: opens a dongle attached to another machine. Every
+--- message to it goes to `exchange(request)` (a string of bytes), which carries it
+--- to your application on the customer's machine (where Dongle:relay hands it to
+--- the dongle) and returns the reply string. Use the result like a local dongle:
+--- verifyGenuine, openSession, authorizeWrite, writeRecord. Check the serial
+--- verifyGenuine reports against your own records before you write.
+---
+--- An error raised by the exchange fails the call with Status.IO, or with
+--- Status.TIMEOUT when the error is the string 'timeout' (LuaSocket's) or a
+--- keynub error with that status; Dongle:lastRelayError returns it.
+function Context:openRelayed(exchange)
+  if type(exchange) ~= 'function' then
+    fail(M.Status.INVALID_ARGUMENT, 'licd_open_relayed', 'exchange must be a function')
+  end
+  local openRelayed = relayFunction('licd_open_relayed')
+  local state = { lastError = nil }
+  local callback = ffi.cast('licd_relay_cb',
+    function(request, requestLen, response, responseCap, responseLen, _user)
+      local ok, reply = pcall(function()
+        local r = exchange(ffi.string(request, tonumber(requestLen)))
+        if type(r) ~= 'string' then
+          error('the relay exchange must return a string', 0)
+        end
+        if #r > tonumber(responseCap) then
+          error('the relay reply of ' .. #r .. ' bytes exceeds RELAY_MAX', 0)
+        end
+        return r
+      end)
+      if not ok then
+        -- Raising through the C frames would skip the SDK's own cleanup.
+        state.lastError = reply
+        local timeout = reply == 'timeout'
+            or (type(reply) == 'table' and reply.status == M.Status.TIMEOUT)
+        return timeout and M.Status.TIMEOUT or M.Status.IO
+      end
+      ffi.copy(response, reply, #reply)
+      responseLen[0] = #reply
+      return M.Status.OK
+    end)
+  local out = ffi.new('licd_device*[1]')
+  local rc = openRelayed(self:checkedHandle(), callback, nil, out)
+  if rc ~= M.Status.OK then
+    callback:free()
+    self:check(rc, 'licd_open_relayed')
+  end
+  local dongle = M.Dongle(self, out[0])
+  dongle.relayCallback = callback
+  dongle.relayState = state
+  return dongle
+end
+
 --- Adopts a device opened through the C ABI directly, so this binding can be
 --- introduced into existing ffi code a call at a time.
 function Context:adopt(handle)
@@ -359,7 +430,33 @@ function Dongle:close()
     local handle = self.handle
     self.handle = nil
     lib.licd_close(handle)
+    if self.relayCallback ~= nil then
+      -- Only after the close: the native handle calls it until then.
+      self.relayCallback:free()
+      self.relayCallback = nil
+    end
   end
+end
+
+--- The client side of a relay: passes one request (a string of bytes) from your
+--- licence server to this dongle and returns the dongle's reply. A request that
+--- is not exactly one complete message is refused with Status.INVALID_ARGUMENT
+--- before it reaches the dongle. This ends any session open on this dongle; open
+--- a new one once the server has finished.
+function Dongle:relay(request)
+  local relayForward = relayFunction('licd_relay_forward')
+  local buffer = byteBuffer(request)
+  local response = ffi.new('uint8_t[?]', M.RELAY_MAX)
+  local length = ffi.new('size_t[1]')
+  self.context:check(relayForward(self:checkedHandle(), #request > 0 and buffer or nil,
+                                  #request, response, M.RELAY_MAX, length),
+                     'licd_relay_forward')
+  return ffi.string(response, tonumber(length[0]))
+end
+
+--- For a dongle from Context:openRelayed: the error the exchange last raised, or nil.
+function Dongle:lastRelayError()
+  return self.relayState and self.relayState.lastError or nil
 end
 
 function Dongle:checkedHandle()

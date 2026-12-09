@@ -1,6 +1,6 @@
 ;; KeyNub SDK - Clojure sample: verify a dongle and read what it holds.
 ;;
-;;     clojure -Sdeps '{:deps {com.keynub/keynub-licdongle-clj {:mvn/version "1.1.1"}}}' \
+;;     clojure -Sdeps '{:deps {com.keynub/keynub-licdongle-clj {:mvn/version "1.2.0"}}}' \
 ;;       -M samples/clojure/verify_and_read.clj      (from the repository root)
 ;;
 ;; Clojure 1.11 or later on Java 17 or later. Run from a clone, the library is

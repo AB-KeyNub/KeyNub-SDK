@@ -254,6 +254,20 @@ checks :-
     check(( read_record(D, lic, NewKeyWrites), string_codes("new-key-writes", NewKeyWrites) ),
           "write with the new key"),
     session_close(D),
+
+    % Relay, client side: the stand-in answers with every byte inverted, so
+    % this pins what crosses the boundary in both directions.
+    check(relay_max(4416), "relay size"),
+    numlist(0, 127, Request),
+    maplist([C, X]>>(X is C xor 0xFF), Request, Inverted),
+    check(dongle_relay(D, Request, Inverted), "relay reply bytes"),
+    length(Short, 100),
+    append(Short, _, Request),
+    fails(invalid_arg, "relay request not whole reports", dongle_relay(D, Short, _)),
+    session_open(D),
+    dongle_relay(D, Request, _),
+    fails(session_expired, "relay ends the session", dongle_records(D, _)),
+
     dongle_close(D),
     check(\+ dongle_is_open(D), "closed"),
     fails(invalid_arg, "serial after close", dongle_serial(D, _)),

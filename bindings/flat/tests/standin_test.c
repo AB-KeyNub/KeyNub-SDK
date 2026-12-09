@@ -200,6 +200,27 @@ int main(void) {
     expect(licdf_close(h), LICD_E_INVALID_ARG, "close twice");
     expect(licdf_last_error(h, text, sizeof(text)), LICD_E_INVALID_ARG, "error detail after close");
 
+    // Relay, client side: the stand-in answers with every byte inverted, so this
+    // pins what crosses the boundary in both directions.
+    {
+        int32_t r = licdf_open(SERIAL);
+        check(r > 0, "open for relay");
+        static uint8_t request[128], reply[LICDF_RELAY_MAX];
+        for (int k = 0; k < 128; k++) request[k] = (uint8_t)k;
+        int32_t n = -1;
+        expect(licdf_relay_forward(r, request, 128, reply, 64, &n), LICD_E_RANGE,
+               "relay reply buffer too small");
+        check(n == LICDF_RELAY_MAX, "relay reports the size it needs");
+        expect(licdf_relay_forward(r, request, 100, reply, LICDF_RELAY_MAX, &n),
+               LICD_E_INVALID_ARG, "relay request not whole reports");
+        expect(licdf_relay_forward(r, request, 128, reply, LICDF_RELAY_MAX, &n), LICD_OK,
+               "licdf_relay_forward");
+        int same = (n == 128);
+        for (int k = 0; same && k < 128; k++) same = (reply[k] == (uint8_t)(k ^ 0xFF));
+        check(same, "relay reply bytes");
+        licdf_close(r);
+    }
+
     int32_t handles[40];
     int32_t opened = 0;
     for (int k = 0; k < 40; k++) {

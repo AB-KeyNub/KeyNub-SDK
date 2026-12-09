@@ -43,6 +43,9 @@ byte[] plain  = session.AppDecrypt(sealed);
 - `LicenseDongleContext` — thread-safe entry point: enumerate / open / logging.
 - `Dongle` — one connection: `GetInfo`, `GetSerial`, `VerifyGenuine`, `OpenSession`.
 - `Session` — the session-scoped operations: records, counters, app-crypto, `AuthorizeWrite`.
+- Writing to a dongle on another machine: `ctx.OpenRelayed(exchange)` on your licence
+  server returns a `Dongle` whose messages `exchange(request) => reply` carries to the
+  customer's machine, where `dongle.Relay(request)` passes each one to the local dongle.
 - Failures throw `LicenseDongleException` (with a `LicdStatus`); common cases have
   subclasses (`NotGenuineException`, `WriteAuthorizationRequiredException`, …).
 
